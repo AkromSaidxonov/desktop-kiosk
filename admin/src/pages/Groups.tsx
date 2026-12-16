@@ -59,7 +59,7 @@ function GroupList() {
       <div className="table-wrap">
         <table>
           <thead>
-            <tr><th scope="col">Guruh</th><th scope="col">Kompyuterlar</th><th scope="col">Dasturlar</th><th scope="col">Fayl o‘chirish</th><th scope="col">Masofadan ekran</th><th scope="col">Kanal</th></tr>
+            <tr><th scope="col">Guruh</th><th scope="col">Kompyuterlar</th><th scope="col">Rejim</th><th scope="col">Dasturlar</th><th scope="col">Fayl o‘chirish</th><th scope="col">Masofadan ekran</th><th scope="col">Kanal</th></tr>
           </thead>
           <tbody>
             {(groups.data ?? []).map((g) => (
@@ -72,6 +72,7 @@ function GroupList() {
                   <small>{g.policy.companyName}{g.isDefault ? ' · asosiy guruh' : ''}</small>
                 </th>
                 <td>{g.deviceCount}</td>
+                <td>{g.policy.shellMode === 'desktop' ? 'Ish stoli' : 'Kiosk oynasi'}</td>
                 <td>{g.policy.allowedApps.length === 0 ? <span className="secondary">Yo‘q</span> : g.policy.allowedApps.map((a) => a.name).join(', ')}</td>
                 <td>{g.policy.deleteMode === 'recycle' ? 'Korzinkaga' : g.policy.deleteMode === 'block' ? 'Taqiqlangan' : 'Cheklovsiz'}</td>
                 <td>{g.policy.remoteAccess === 'control' ? 'Ko‘rish va boshqarish' : g.policy.remoteAccess === 'view' ? 'Faqat ko‘rish' : 'O‘chirilgan'}</td>
@@ -239,10 +240,19 @@ function GroupEditor({ id }: { id: string }) {
               {draft.policy.logo && <button className="btn plain small danger" onClick={() => setPolicy({ logo: null })}>Olib Tashlash</button>}
             </div>
           </div>
-          <label className="check" style={{ gridColumn: '1 / -1' }}>
-            <input type="checkbox" checked={draft.policy.allowWallpaper} onChange={(e) => setPolicy({ allowWallpaper: e.target.checked })} />
-            <span>Xodim o‘z fon rasmini qo‘ya olsin<small>Kiosk ekranidagi sozlamalar orqali; rasm faqat shu kompyuterda saqlanadi.</small></span>
+          <label className="field" style={{ gridColumn: '1 / -1' }}>
+            <span>Ish rejimi</span>
+            <select value={draft.policy.shellMode} onChange={(e) => setPolicy({ shellMode: e.target.value as Policy['shellMode'] })}>
+              <option value="kiosk">Kiosk oynasi: Windows ish stoli o‘rnida faqat bizning oyna (eng yopiq)</option>
+              <option value="desktop">Windows ish stoli: odatdagi ish stoli, unda ruxsat etilgan dasturlar yorliqlari</option>
+            </select>
           </label>
+          {draft.policy.shellMode === 'desktop' && (
+            <p className="small secondary" style={{ gridColumn: '1 / -1' }}>
+              Ish stoli rejimida Windows ning fayl menejeri ochiq bo‘ladi: xodim papkalarni ko‘radi. Ruxsat etilmagan dastur ochilsa, agent uni baribir yopadi.
+              Rejim o‘zgarishi kiosk hisobi keyingi safar tizimga kirganda to‘liq kuchga kiradi.
+            </p>
+          )}
         </div>
       </div>
 

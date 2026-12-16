@@ -470,6 +470,11 @@ test('yangi guruhda standart dasturlar bor; kompyuterga alohida dastur ruxsati s
   const groups = await api('GET', '/api/groups');
   const created = await api('POST', '/api/groups', { name: 'Standart dasturlar' });
   assert.deepEqual(created.body.policy.allowedApps.map((a: any) => a.id), ['excel', 'word', 'powerpoint', 'chrome', 'telegram']);
+  assert.equal(created.body.policy.shellMode, 'kiosk');
+  const { hasExitPin: _pin, ...createdPolicy } = created.body.policy;
+  const desktop = await api('PATCH', `/api/groups/${created.body.id}`, { policy: { ...createdPolicy, shellMode: 'desktop' } });
+  assert.equal(desktop.body.policy.shellMode, 'desktop');
+  assert.equal((await api('PATCH', `/api/groups/${created.body.id}`, { policy: { ...createdPolicy, shellMode: 'boshqa' } })).status, 400);
   assert.ok(groups.body.length >= 1);
 
   const { deviceId, token } = await enroll('APPS-PC');

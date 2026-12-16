@@ -23,6 +23,8 @@ public sealed class Enforcer : BackgroundService
     private ProcessRules _rules;
     private string _hardeningKey = "";
     private DateTime _lastShellStart = DateTime.MinValue;
+    private DateTime _lastExplorerStart = DateTime.MinValue;
+    private string _linksKey = "";
     private bool _explorerStarted;
     private bool _shellMissingLogged;
 
@@ -89,13 +91,17 @@ public sealed class Enforcer : BackgroundService
             return;
         }
 
-        SyncHardening(session, policy.Hardening && !maintenance);
+        // "Windows ish stoli" rejimi: qobiq Explorer bo'lib qoladi, bizning oyna yonida kichik yordamchi sifatida ishlaydi.
+        var desktop = policy.ShellMode == "desktop";
+        SyncHardening(session, policy.Hardening && !maintenance, desktop);
+        SyncDesktopLinks(policy, desktop);
         var processes = Sessions.ProcessesInSession(session.Id);
+        if (desktop) EnsureExplorer(session, processes);
 
         if (maintenance)
         {
             // Xizmat rejimi: texnik xodim uchun Explorer ochiladi, nazorat vaqtincha to'xtaydi.
-            if (!_explorerStarted)
+            if (!_explorerStarted && !desktop)
             {
                 TryStart(session, Path.Combine(_windowsDir, "explorer.exe"), "");
                 _explorerStarted = true;
@@ -110,7 +116,7 @@ public sealed class Enforcer : BackgroundService
             var explorer = Path.Combine(_windowsDir, "explorer.exe");
             foreach (var p in processes)
             {
-                var isExplorer = p.Path.Equals(explorer, StringComparison.OrdinalIgnoreCase);
+                var isExplorer = !desktop && p.Path.Equals(explorer, StringComparison.OrdinalIgnoreCase);
                 if (isExplorer || (policy.EnforceProcessWhitelist && !_rules.IsAllowed(p.Path))) Sessions.Kill(p.Pid);
             }
         }
@@ -135,9 +141,30 @@ public sealed class Enforcer : BackgroundService
         _state.SetCurrentApp(current?.Name ?? "");
     }
 
-    private void SyncHardening(SessionInfo session, bool restrict)
+    /// <summary>Ish stoli rejimida ruxsat etilgan dasturlar yorliqlarini yangilaydi; kiosk rejimida o'zi yaratganlarini olib tashlaydi.</summary>
+    private void SyncDesktopLinks(Policy policy, bool desktop)
     {
-        var key = $"{session.Id}|{session.UserName}|{restrict}";
+        var key = (desktop ? "desktop|" : "kiosk|") + string.Join("|", policy.AllowedApps.Select(a => $"{a.Name}>{a.Path}>{a.Args}"));
+        if (key == _linksKey) return;
+        var profile = AppCatalog.KioskProfileDir(_options);
+        if (profile.Length == 0) return; // Profil hali yaratilmagan: keyingi aylanishda qayta uriniladi.
+        _linksKey = key;
+        var apps = desktop ? policy.AllowedApps.ToList() : new List<AllowedApp>();
+        DesktopLinks.Sync(Path.Combine(profile, "Desktop"), apps, message => _log.LogWarning("{Message}", message));
+    }
+
+    private void EnsureExplorer(SessionInfo session, List<SessionProcess> processes)
+    {
+        var explorer = Path.Combine(_windowsDir, "explorer.exe");
+        if (processes.Any(p => p.Path.Equals(explorer, StringComparison.OrdinalIgnoreCase))) return;
+        if (DateTime.UtcNow - _lastExplorerStart < TimeSpan.FromSeconds(15)) return;
+        _lastExplorerStart = DateTime.UtcNow;
+        if (TryStart(session, explorer, "")) _log.LogInformation("Windows ish stoli (Explorer) ishga tushirildi");
+    }
+
+    private void SyncHardening(SessionInfo session, bool restrict, bool desktop)
+    {
+        var key = $"{session.Id}|{session.UserName}|{restrict}|{desktop}";
         if (key == _hardeningKey) return;
         var sid = Hardening.ResolveSid(session.UserName, session.Domain);
         if (sid is null)
@@ -147,7 +174,7 @@ public sealed class Enforcer : BackgroundService
         }
         try
         {
-            if (Hardening.Apply(sid, restrict) && Hardening.SetShell(sid, AgentOptions.ShellExe))
+            if (Hardening.Apply(sid, restrict) && Hardening.SetShell(sid, desktop ? null : AgentOptions.ShellExe))
             {
                 _hardeningKey = key;
                 _log.LogInformation("Cheklovlar {State}: {User}", restrict ? "yoqildi" : "olib tashlandi", session.UserName);

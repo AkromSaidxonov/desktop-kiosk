@@ -19,6 +19,14 @@ public sealed class ProcessRules
         "shutdown.exe",
     };
 
+    /// <summary>"Windows ish stoli" rejimida qo'shimcha kerak bo'ladigan qobiq jarayonlari (faqat Windows papkasi ichida).</summary>
+    private static readonly HashSet<string> DesktopAllowed = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer.exe", "ShellHost.exe", "PickerHost.exe", "OpenWith.exe", "DataExchangeHost.exe", "prevhost.exe",
+        "SearchProtocolHost.exe", "SearchFilterHost.exe", "MiniSearchHost.exe", "CompPkgSrv.exe",
+    };
+
+    private readonly bool _desktop;
     private readonly string _installDir;
     private readonly string _windowsDir;
     private readonly List<(AllowedApp App, string Path, string? Subtree)> _apps = new();
@@ -28,6 +36,7 @@ public sealed class ProcessRules
     {
         _installDir = Normalize(installDir);
         _windowsDir = Normalize(windowsDir);
+        _desktop = policy.ShellMode == "desktop";
         foreach (var app in policy.AllowedApps)
         {
             var path = Normalize(app.Path);
@@ -53,7 +62,7 @@ public sealed class ProcessRules
             if (path.Equals(extra, StringComparison.OrdinalIgnoreCase) || IsUnder(path, extra)) return true;
         }
         var name = FileNameOf(path);
-        if (IsUnder(path, _windowsDir) && SystemAllowed.Contains(name)) return true;
+        if (IsUnder(path, _windowsDir) && (SystemAllowed.Contains(name) || (_desktop && DesktopAllowed.Contains(name)))) return true;
         // Ko'p dasturlar ichki brauzer sifatida WebView2 ishlatadi.
         if (name.Equals("msedgewebview2.exe", StringComparison.OrdinalIgnoreCase)
             && path.Contains(@"\Microsoft\EdgeWebView\Application\", StringComparison.OrdinalIgnoreCase)) return true;

@@ -4,7 +4,7 @@ rem Natija: dist\ papkasi va build-log.txt (xato chiqsa, shu faylni Claude ga ko
 setlocal
 cd /d "%~dp0"
 set "VERSION=%~1"
-if "%VERSION%"=="" set "VERSION=0.2.0"
+if "%VERSION%"=="" set "VERSION=0.2.1"
 set "LOG=%~dp0build-log.txt"
 
 echo TIM Kiosk build %VERSION% - %DATE% %TIME% > "%LOG%"

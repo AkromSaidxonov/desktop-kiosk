@@ -92,3 +92,37 @@ ok   korzinka: tozalash hammasini o'chiradi
 ok   korzinka: kuzatuv o'chirilganda ombor bo'shaydi, fayllar joyida
 Hammasi o'tdi.
 --- [3/3] publish.ps1 
+Yig'ilmoqda: Kiosk.Agent
+  Определение проектов для восстановления...
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\Kiosk.Core.csproj (за 59 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\Kiosk.Agent.csproj (за 184 мс).
+  Kiosk.Core -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\bin\Release\net8.0\Kiosk.Core.dll
+  Kiosk.Agent -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\bin\Release\net8.0-windows\win-x64\Kiosk.Agent.dll
+  Kiosk.Agent -> D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.0\Agent\
+Yig'ilmoqda: Kiosk.Shell
+  Определение проектов для восстановления...
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\Kiosk.Shell.csproj (за 105 мс).
+  Проектов обновлено для восстановления: 1 из 2.
+  Kiosk.Core -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\bin\Release\net8.0\Kiosk.Core.dll
+  Kiosk.Shell -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\bin\Release\net8.0-windows\win-x64\Kiosk.Shell.dll
+  Kiosk.Shell -> D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.0\Shell\
+Yig'ilmoqda: Kiosk.Updater
+  Определение проектов для восстановления...
+  Все проекты обновлены для восстановления.
+  Kiosk.Updater -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Updater\bin\Release\net8.0-windows\win-x64\Kiosk.Updater.dll
+  Kiosk.Updater -> D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.0\Updater\
+Yig'ilmoqda: o'rnatuvchi (exe)
+  Определение проектов для восстановления...
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\Kiosk.Setup.csproj (за 218 мс).
+  Kiosk.Setup -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\bin\Release\net8.0-windows\win-x64\Kiosk.Setup.dll
+  Kiosk.Setup -> D:\tim-project\desktop-kiosk\windows\dist\setup-build\
+
+Tayyor:
+  O'rnatuvchi (exe):  D:\tim-project\desktop-kiosk\windows\dist\kiosk-setup-0.2.0.exe
+  O'rnatish paketi:   D:\tim-project\desktop-kiosk\windows\dist\kiosk-setup-0.2.0.zip
+  Yangilanish paketi: D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.0.zip
+  SHA-256:            6a750b8c35f5e6cf3536561eef4f4626279fdb21e2a8479b81a729ebaf5a789f
+
+Keyingi qadam: paketni imzolang va imzoni admin paneldagi 'Versiya Yuklash' oynasiga qo'ying:
+  node ..\tools\sign-release.mjs sign "D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.0.zip" <release-private.pem>
+[TAYYOR] 

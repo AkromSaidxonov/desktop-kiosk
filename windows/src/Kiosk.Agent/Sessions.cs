@@ -16,11 +16,50 @@ internal static class Sessions
     public static SessionInfo? GetActive()
     {
         var id = Native.WTSGetActiveConsoleSessionId();
+        var user = id == Native.NoSession ? "" : QueryString(id, Native.WtsUserName);
+        if (user.Length == 0)
+        {
+            // Konsolda hech kim yo'q: foydalanuvchi masofaviy ish stoli (RDP) orqali kirgan bo'lishi mumkin.
+            foreach (var other in ActiveSessions())
+            {
+                var name = QueryString(other, Native.WtsUserName);
+                if (other == id || name.Length == 0) continue;
+                id = other;
+                user = name;
+                break;
+            }
+        }
         if (id == Native.NoSession) return null;
-        var user = QueryString(id, Native.WtsUserName);
         var domain = QueryString(id, Native.WtsDomainName);
-        return new SessionInfo(id, user, domain, IsLocked(id));
+        // Qulf ekrani ko'rsatilayotganda sessiyada LogonUI.exe ishlaydi; WTS bayrog'i ishonchsiz chiqdi.
+        return new SessionInfo(id, user, domain, user.Length > 0 && LockScreenShown(id));
     }
+
+    /// <summary>Holati "faol" bo'lgan barcha sessiyalar (konsol va masofaviy).</summary>
+    private static List<uint> ActiveSessions()
+    {
+        var result = new List<uint>();
+        if (!WTSEnumerateSessionsW(IntPtr.Zero, 0, 1, out var buffer, out var count)) return result;
+        try
+        {
+            // WTS_SESSION_INFOW (x64): SessionId (0), pWinStationName (8), State (16); hajmi 24 bayt.
+            var size = IntPtr.Size == 8 ? 24 : 12;
+            var stateOffset = IntPtr.Size == 8 ? 16 : 8;
+            for (var i = 0; i < count; i++)
+            {
+                var item = buffer + i * size;
+                if (Marshal.ReadInt32(item, stateOffset) == 0) result.Add((uint)Marshal.ReadInt32(item, 0)); // 0 = WTSActive
+            }
+        }
+        finally
+        {
+            Native.WTSFreeMemory(buffer);
+        }
+        return result;
+    }
+
+    [DllImport("wtsapi32.dll", SetLastError = true)]
+    private static extern bool WTSEnumerateSessionsW(IntPtr server, int reserved, int version, out IntPtr sessionInfo, out int count);
 
     private static string QueryString(uint sessionId, int infoClass)
     {
@@ -35,21 +74,25 @@ internal static class Sessions
         }
     }
 
-    private static bool IsLocked(uint sessionId)
+    /// <summary>Qulf (yoki kirish) ekrani ko'rsatilayotganda sessiyada LogonUI.exe ishlaydi.</summary>
+    private static bool LockScreenShown(uint sessionId)
     {
-        if (!Native.WTSQuerySessionInformationW(IntPtr.Zero, sessionId, Native.WtsSessionInfoEx, out var buffer, out var bytes)) return false;
-        try
+        foreach (var process in Process.GetProcessesByName("LogonUI"))
         {
-            // WTSINFOEXW: Level (4 bayt) + 4 bayt tekislash (ichida 8 baytli maydonlar bor), keyin
-            // WTSINFOEX_LEVEL1_W { SessionId (8), SessionState (12), SessionFlags (16), ... }.
-            // 12-o'rindagi SessionState emas, 16-o'rindagi SessionFlags kerak: 0 = bloklangan, 1 = ochiq.
-            if (bytes < 20) return false;
-            return Marshal.ReadInt32(buffer, 16) == Native.WtsSessionStateLock;
+            try
+            {
+                if ((uint)process.SessionId == sessionId) return true;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+            {
+                // Jarayon shu orada tugagan.
+            }
+            finally
+            {
+                process.Dispose();
+            }
         }
-        finally
-        {
-            Native.WTSFreeMemory(buffer);
-        }
+        return false;
     }
 
     /// <summary>Ekranni bloklaydi (sessiya uzilib, kirish ekrani chiqadi; dasturlar ishlab turadi).</summary>

@@ -133,6 +133,20 @@ Check("JSON: logo va fon rasmi ruxsati o'qiladi", Json.Deserialize<Policy>("""{"
         && !resolvedRules.IsAllowed(@"C:\Users\kiosk\Downloads\virus.exe"));
 }
 
+// ---- "Windows ish stoli" rejimi ----
+{
+    var app = new AllowedApp { Id = "a", Name = "A", Path = @"C:\Apps\A\a.exe" };
+    var kioskRules = new ProcessRules(new Policy { AllowedApps = { app } }, @"C:\Program Files\TimKiosk", @"C:\Windows");
+    var desktopRules = new ProcessRules(new Policy { ShellMode = "desktop", AllowedApps = { app } }, @"C:\Program Files\TimKiosk", @"C:\Windows");
+    Check("ish stoli: kiosk rejimida Explorer yopiladi, ish stoli rejimida ishlaydi",
+        !kioskRules.IsAllowed(@"C:\Windows\explorer.exe") && desktopRules.IsAllowed(@"C:\Windows\explorer.exe"));
+    Check("ish stoli: ruxsatsiz dastur va tizim vositalari baribir yopiladi",
+        !desktopRules.IsAllowed(@"C:\Windows\System32\cmd.exe") && !desktopRules.IsAllowed(@"C:\Windows\regedit.exe")
+        && !desktopRules.IsAllowed(@"C:\Windows\System32\Taskmgr.exe") && !desktopRules.IsAllowed(@"C:\Apps\Boshqa\x.exe")
+        && !desktopRules.IsAllowed(@"C:\Users\kiosk\Downloads\explorer.exe") && desktopRules.IsAllowed(@"C:\Apps\A\a.exe"));
+    Check("ish stoli: rejim JSON dan o'qiladi, kelmasa kiosk", Json.Deserialize<Policy>("""{"shellMode":"desktop"}""")!.ShellMode == "desktop" && Json.Deserialize<Policy>("{}")!.ShellMode == "kiosk");
+}
+
 // ---- Yorliq (.lnk) o'qish ----
 {
     static byte[] Lnk(string target, bool unicode, bool withIdList, bool local = true)

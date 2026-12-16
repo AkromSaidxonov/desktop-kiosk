@@ -27,6 +27,11 @@ export const PolicyObject = z.object({
     .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/)
     .nullable()
     .default(null),
+  /**
+   * Ish rejimi: kiosk - Windows ish stoli o'rnida bizning oyna (eng yopiq);
+   * desktop - odatdagi Windows ish stoli qoladi, unda ruxsat etilgan dasturlarning yorliqlari turadi.
+   */
+  shellMode: z.enum(['kiosk', 'desktop']).default('kiosk'),
   /** Xodim kiosk oynasiga o'z fon rasmini qo'ya oladi. */
   allowWallpaper: z.boolean().default(true),
   allowedApps: z.array(AllowedApp).max(40).default([]),

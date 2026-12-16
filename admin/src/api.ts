@@ -77,6 +77,7 @@ export interface AllowedApp {
 export interface Policy {
   companyName: string;
   logo: string | null;
+  shellMode: 'kiosk' | 'desktop';
   allowWallpaper: boolean;
   allowedApps: AllowedApp[];
   deleteMode: 'off' | 'block' | 'recycle';

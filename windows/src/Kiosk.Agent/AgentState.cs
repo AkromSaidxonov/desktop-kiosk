@@ -215,6 +215,7 @@ public sealed class AgentState
                 LogoHash = _logoHash,
                 Logo = _policy.Logo,
                 AllowWallpaper = _policy.AllowWallpaper,
+                ShellMode = _policy.ShellMode == "desktop" ? "desktop" : "kiosk",
                 Version = AgentOptions.Version,
                 Connected = _connected,
                 Enrolled = _enrolled,

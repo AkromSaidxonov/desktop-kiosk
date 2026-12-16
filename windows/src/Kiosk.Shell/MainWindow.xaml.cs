@@ -35,7 +35,7 @@ public sealed class ChatBubble
 }
 
 /// <summary>
-/// Kiosk ish stoli: Explorer o'rnida ochiladi. Ruxsat etilgan dasturlar, kompaniya logosi, xabarlar va
+/// Kiosk oynasi. Ruxsat etilgan dasturlar, kompaniya logosi, xabarlar va
 /// administrator bilan suhbat shu yerda; ochiq dasturlar orasida almashish pastdagi panel (TaskbarWindow) orqali.
 /// O'zi hech narsani ishga tushirmaydi va cheklamaydi: agentdan holatni oladi, tanlovni agentga yuboradi.
 /// </summary>
@@ -62,8 +62,7 @@ public partial class MainWindow : Window
     private static readonly string[] Months = { "yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr" };
 
     private static readonly string SettingsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TimKiosk");
-    private static readonly string WallpaperFile = Path.Combine(SettingsDir, "wallpaper.dat");
-    private const long MaxWallpaperBytes = 20 * 1024 * 1024;
+    private static readonly string ModeFile = Path.Combine(SettingsDir, "mode.txt");
 
     private readonly PipeClient _pipe = new();
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -75,7 +74,9 @@ public partial class MainWindow : Window
     private string _appsKey = "";
     private string _logoHash = "";
     private int _unread;
-    private bool _wallpaperLoaded;
+    private bool _haveState;
+    /// <summary>"kiosk": to'liq ekran va pastki panel; "desktop": Windows ish stoli yonida oddiy oyna.</summary>
+    private string _mode = "";
     private CancellationTokenSource? _remoteCts;
     private RemoteIndicator? _remoteIndicator;
 
@@ -96,10 +97,10 @@ public partial class MainWindow : Window
         };
         _clock.Tick += (_, _) => RenderClockAndNotice();
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        // Oxirgi ma'lum rejim: agent javob berguncha oyna noto'g'ri ko'rinishda ochilib qolmasligi uchun.
+        ApplyMode(ReadSavedMode());
         Loaded += (_, _) =>
         {
-            _dock = new TaskbarWindow(this);
-            _dock.Show();
             Render();
             _clock.Start();
             _pipe.Start();
@@ -110,7 +111,11 @@ public partial class MainWindow : Window
     // Windows dan chiqish yoki o'chirish paytida esa yopilishga ruxsat beriladi.
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (!_sessionEnding) e.Cancel = true;
+        if (!_sessionEnding)
+        {
+            e.Cancel = true;
+            if (_mode == "desktop") WindowState = WindowState.Minimized; // Ish stoli rejimida "yopish" oynani yig'adi.
+        }
         base.OnClosing(e);
     }
 
@@ -138,7 +143,7 @@ public partial class MainWindow : Window
     /// <summary>Dasturlar ro'yxatini (ish stolini) oldinga chiqaradi.</summary>
     public void ShowDesktop()
     {
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Maximized;
+        if (WindowState == WindowState.Minimized) WindowState = _mode == "desktop" ? WindowState.Normal : WindowState.Maximized;
         Activate();
         ShellNative.Activate(new WindowInteropHelper(this).Handle);
     }
@@ -161,6 +166,77 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---------- Ish rejimi ----------
+    private static string ReadSavedMode()
+    {
+        try
+        {
+            return File.Exists(ModeFile) && File.ReadAllText(ModeFile).Trim() == "desktop" ? "desktop" : "kiosk";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "kiosk";
+        }
+    }
+
+    /// <summary>
+    /// kiosk: oyna butun ekranni egallaydi va pastda o'z paneli turadi.
+    /// desktop: Windows ish stoli va vazifalar paneli ishlaydi; bu oyna oddiy, yig'ib qo'yiladigan oyna bo'lib qoladi.
+    /// </summary>
+    private void ApplyMode(string mode)
+    {
+        mode = mode == "desktop" ? "desktop" : "kiosk";
+        if (mode == _mode) return;
+        _mode = mode;
+        try
+        {
+            Directory.CreateDirectory(SettingsDir);
+            File.WriteAllText(ModeFile, mode);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Saqlanmasa, keyingi ochilishda agent javobidan olinadi.
+        }
+
+        var desktop = mode == "desktop";
+        if (desktop)
+        {
+            if (_dock is not null)
+            {
+                _dock.AllowClose();
+                _dock = null;
+                ShellNative.ReserveBottom(0); // Panel uchun ajratilgan joy qaytariladi.
+            }
+            WindowState = WindowState.Normal;
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            ResizeMode = ResizeMode.CanMinimize;
+            ShowInTaskbar = true;
+            Title = "TIM Kiosk";
+            Width = Math.Min(1000, SystemParameters.WorkArea.Width);
+            Height = Math.Min(720, SystemParameters.WorkArea.Height);
+            Left = SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - Width) / 2;
+            Top = SystemParameters.WorkArea.Top + (SystemParameters.WorkArea.Height - Height) / 2;
+            RootPanel.Margin = new Thickness(0);
+            WindowState = WindowState.Minimized;
+        }
+        else
+        {
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            ShowInTaskbar = false;
+            RootPanel.Margin = new Thickness(0, 0, 0, TaskbarWindow.BarHeight);
+            WindowState = WindowState.Maximized;
+            _dock = new TaskbarWindow(this);
+            _dock.Show();
+        }
+        ChatOpenButton.Visibility = desktop ? Visibility.Visible : Visibility.Collapsed;
+        HelpOpenButton.Visibility = desktop ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnChatOpenClick(object sender, RoutedEventArgs e) => OpenChat();
+
+    private void OnHelpOpenClick(object sender, RoutedEventArgs e) => RequestHelp();
+
     // ---------- Agentdan kelgan xabarlar ----------
     private void OnEnvelope(IpcEnvelope envelope)
     {
@@ -168,6 +244,7 @@ public partial class MainWindow : Window
         {
             case "state" when envelope.State is not null:
                 _state = envelope.State;
+                _haveState = true;
                 Render();
                 break;
             case "message" when !string.IsNullOrWhiteSpace(envelope.Text):
@@ -229,6 +306,7 @@ public partial class MainWindow : Window
     // ---------- Ko'rinish ----------
     private void Render()
     {
+        if (_haveState) ApplyMode(_state.ShellMode);
         CompanyText.Text = _state.CompanyName.Length > 0 ? _state.CompanyName : "Kiosk";
         DeviceNameText.Text = _state.DeviceName.Length > 0 ? _state.DeviceName : Environment.MachineName;
         RenderLogo();
@@ -254,6 +332,7 @@ public partial class MainWindow : Window
         }
         SubtitleText.Text = _state.Apps.Count == 0
             ? "Bu kompyuterda ruxsat etilgan dastur topilmadi. Administrator ruxsat bergach yoki dastur o‘rnatilgach, shu yerda ko‘rinadi."
+            : _mode == "desktop" ? "Ruxsat etilgan dasturlar. Ularning yorliqlari ish stolida ham turadi."
             : "Dasturni ochish uchun ustiga bosing. Ochiq dasturlar pastdagi panelda turadi.";
 
         DeleteNote.Visibility = _state.DeleteMode.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -264,7 +343,6 @@ public partial class MainWindow : Window
         FooterText.Text = _state.Version.Length == 0 ? "Kiosk"
             : $"Kiosk {_state.Version}." + (_state.AutoUpdate ? " Yangilanishlar avtomatik o‘rnatiladi." : "");
 
-        RenderWallpaper();
         RenderClockAndNotice();
     }
 
@@ -300,14 +378,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private static BitmapImage LoadImage(byte[] bytes, int decodeHeight = 0, int decodeWidth = 0)
+    private static BitmapImage LoadImage(byte[] bytes, int decodeHeight = 0)
     {
         var image = new BitmapImage();
         using var stream = new MemoryStream(bytes);
         image.BeginInit();
         image.CacheOption = BitmapCacheOption.OnLoad;
         if (decodeHeight > 0) image.DecodePixelHeight = decodeHeight;
-        if (decodeWidth > 0) image.DecodePixelWidth = decodeWidth;
         image.StreamSource = stream;
         image.EndInit();
         image.Freeze();
@@ -352,83 +429,6 @@ public partial class MainWindow : Window
         NoticeButton.Visibility = showEnd ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    // ---------- Fon rasmi (faqat shu kompyuterda, shu foydalanuvchi uchun saqlanadi) ----------
-    private void RenderWallpaper()
-    {
-        var allowed = _state.AllowWallpaper;
-        WallpaperButton.Visibility = allowed ? Visibility.Visible : Visibility.Collapsed;
-        if (!allowed)
-        {
-            WallpaperImage.Source = null;
-            WallpaperImage.Visibility = Visibility.Collapsed;
-            WallpaperClearButton.Visibility = Visibility.Collapsed;
-            _wallpaperLoaded = false;
-            return;
-        }
-        if (_wallpaperLoaded) return;
-        _wallpaperLoaded = true;
-        var shown = false;
-        try
-        {
-            if (File.Exists(WallpaperFile))
-            {
-                WallpaperImage.Source = LoadImage(File.ReadAllBytes(WallpaperFile), decodeWidth: 2560);
-                shown = true;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
-        {
-            shown = false;
-        }
-        WallpaperImage.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        WallpaperClearButton.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void OnWallpaperClick(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFileDialog
-        {
-            Title = "Fon rasmini tanlang",
-            Filter = "Rasmlar (*.jpg;*.jpeg;*.png;*.bmp;*.webp)|*.jpg;*.jpeg;*.png;*.bmp;*.webp",
-            CheckFileExists = true,
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        try
-        {
-            var info = new FileInfo(dialog.FileName);
-            if (info.Length > MaxWallpaperBytes)
-            {
-                ShowMessage("Rasm juda katta", "20 MB dan kichik rasm tanlang.");
-                return;
-            }
-            var bytes = File.ReadAllBytes(dialog.FileName);
-            LoadImage(bytes, decodeWidth: 64); // Rasm ochilishini tekshirish: ochilmasa, saqlanmaydi.
-            Directory.CreateDirectory(SettingsDir);
-            File.WriteAllBytes(WallpaperFile, bytes);
-            _wallpaperLoaded = false;
-            RenderWallpaper();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
-        {
-            ShowMessage("Rasm qo‘yilmadi", "Bu faylni rasm sifatida ochib bo‘lmadi. Boshqa rasm tanlang.");
-        }
-    }
-
-    private void OnWallpaperClearClick(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            if (File.Exists(WallpaperFile)) File.Delete(WallpaperFile);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Fayl o'chmasa ham ekrandan olib tashlanadi; keyingi ochilishda qayta uriniladi.
-        }
-        WallpaperImage.Source = null;
-        WallpaperImage.Visibility = Visibility.Collapsed;
-        WallpaperClearButton.Visibility = Visibility.Collapsed;
-    }
-
     // ---------- Suhbat ----------
     private void OnChat(List<ChatMessage> messages, bool replace)
     {
@@ -442,6 +442,8 @@ public partial class MainWindow : Window
         if (_chat.Count > 100) _chat.RemoveRange(0, _chat.Count - 100);
         RenderChat();
         Render();
+        // Ish stoli rejimida panel va belgi yo'q: yangi xabar kelganda suhbat oynasi o'zi ochiladi.
+        if (_mode == "desktop" && _unread > 0) OpenChat();
     }
 
     private void RenderChat()

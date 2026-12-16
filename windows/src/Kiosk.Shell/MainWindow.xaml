@@ -38,11 +38,8 @@
         </Style>
     </Window.Resources>
     <Grid>
-        <!-- Fon: xodim tanlagan rasm (bo'lsa). Matnlar doim alohida kartalar ustida turadi, shuning uchun o'qilishi rasmga bog'liq emas. -->
-        <Image x:Name="WallpaperImage" Stretch="UniformToFill" Visibility="Collapsed" />
-
         <!-- Pastdan 52 birlik joy panel (TaskbarWindow) uchun qoldirilgan -->
-        <DockPanel Margin="0,0,0,52">
+        <DockPanel x:Name="RootPanel" Margin="0,0,0,52">
             <!-- Yuqori karta: logo, kompaniya, kompyuter nomi, soat -->
             <Border DockPanel.Dock="Top" Background="{DynamicResource CellBrush}" CornerRadius="20" Padding="24,16" Margin="24,24,24,0">
                 <DockPanel>
@@ -60,12 +57,13 @@
                 </DockPanel>
             </Border>
 
-            <!-- Pastki qator: versiya, fon rasmi, administrator kirishi -->
+            <!-- Pastki qator: versiya va administrator kirishi -->
             <Border DockPanel.Dock="Bottom" Background="{DynamicResource CellBrush}" CornerRadius="16" Padding="16,8" Margin="24,0,24,12">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Button x:Name="WallpaperButton" Style="{StaticResource PlainButton}" Content="Fon Rasmi…" Click="OnWallpaperClick" Visibility="Collapsed" />
-                        <Button x:Name="WallpaperClearButton" Style="{StaticResource PlainButton}" Content="Fonni Olib Tashlash" Click="OnWallpaperClearClick" Visibility="Collapsed" />
+                        <!-- Faqat "Windows ish stoli" rejimida: u yerda pastki panel yo'q -->
+                        <Button x:Name="ChatOpenButton" Style="{StaticResource TintedButton}" Content="Suhbat" Click="OnChatOpenClick" Margin="0,0,8,0" Visibility="Collapsed" />
+                        <Button x:Name="HelpOpenButton" Style="{StaticResource TintedButton}" Content="Yordam So‘rash" Click="OnHelpOpenClick" Margin="0,0,8,0" Visibility="Collapsed" />
                         <Button x:Name="AdminButton" Style="{StaticResource PlainButton}" Content="Administrator Kirishi" Click="OnAdminClick" Visibility="Collapsed" />
                     </StackPanel>
                     <TextBlock x:Name="FooterText" FontSize="13" Foreground="{DynamicResource Label2Brush}" VerticalAlignment="Center" TextWrapping="Wrap" />

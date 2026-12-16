@@ -31,6 +31,8 @@ public sealed class Policy
     public string? Logo { get; set; }
     /// <summary>Xodim kiosk oynasiga o'z fon rasmini qo'ya oladi.</summary>
     public bool AllowWallpaper { get; set; } = true;
+    /// <summary>kiosk: Explorer o'rnida bizning oyna; desktop: odatdagi Windows ish stoli, ruxsat etilgan dasturlar yorliqlari bilan.</summary>
+    public string ShellMode { get; set; } = "kiosk";
     public List<AllowedApp> AllowedApps { get; set; } = new();
     /// <summary>block: o'chirish taqiqlanadi; recycle: o'chirilgan fayl yashirin omborda qoladi; off: cheklov yo'q.</summary>
     public string DeleteMode { get; set; } = "block";
@@ -85,6 +87,8 @@ public sealed class ShellState
     /// <summary>Logo data URL; null bo'lsa, oyna avvalgi (LogoHash mos) rasmni saqlab qoladi.</summary>
     public string? Logo { get; set; }
     public bool AllowWallpaper { get; set; } = true;
+    /// <summary>kiosk | desktop</summary>
+    public string ShellMode { get; set; } = "kiosk";
     public string Version { get; set; } = "";
     public bool Connected { get; set; }
     public bool Enrolled { get; set; }

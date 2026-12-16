@@ -156,6 +156,8 @@ public sealed class AppCatalog : BackgroundService
     }
 
     /// <summary>Kiosk foydalanuvchisining profil papkasi. U hali bir marta ham kirmagan bo'lsa, bo'sh satr.</summary>
+    public static string KioskProfileDir(AgentOptions options) => ProfileDir(Hardening.ResolveSid(options.KioskUser, ""));
+
     private static string ProfileDir(string? sid)
     {
         if (sid is null) return "";
