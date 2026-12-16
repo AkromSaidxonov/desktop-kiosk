@@ -1,0 +1,116 @@
+TIM Kiosk build 0.1.0 - 15.12.2026 20:21:58,97 
+--- dotnet --list-sdks 
+8.0.428 [C:\Program Files\dotnet\sdk]
+--- [1/3] dotnet build 
+  Определение проектов для восстановления...
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\Kiosk.Setup.csproj (за 44 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\Kiosk.Core.csproj (за 44 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\Kiosk.Shell.csproj (за 44 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\Kiosk.Agent.csproj (за 158 мс).
+  Проектов обновлено для восстановления: 2 из 6.
+  Kiosk.Core -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\bin\Release\net8.0\Kiosk.Core.dll
+  Kiosk.Updater -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Updater\bin\Release\net8.0-windows\win-x64\Kiosk.Updater.dll
+  Kiosk.SelfTest -> D:\tim-project\desktop-kiosk\windows\tests\Kiosk.SelfTest\bin\Release\net8.0\Kiosk.SelfTest.dll
+  Kiosk.Setup -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\bin\Release\net8.0-windows\win-x64\Kiosk.Setup.dll
+  Kiosk.Agent -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\bin\Release\net8.0-windows\win-x64\Kiosk.Agent.dll
+  Kiosk.Shell -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\bin\Release\net8.0-windows\win-x64\Kiosk.Shell.dll
+
+Сборка успешно завершена.
+    Предупреждений: 0
+    Ошибок: 0
+
+Прошло времени 00:00:01.68
+--- [2/3] Kiosk.SelfTest 
+ok   PIN: to'g'ri kod qabul qilinadi
+ok   PIN: noto'g'ri kod rad etiladi
+ok   PIN: bo'sh yoki buzilgan xesh rad etiladi
+ok   ruxsat etilgan dastur ochiladi
+ok   katta-kichik harf farq qilmaydi
+ok   dastur papkasidagi yordamchi jarayon ochiladi
+ok   qo'shni papkadagi dastur yopiladi
+ok   o'xshash nomli papka aldamaydi
+ok   System32 dagi ruxsat etilgan dastur ochiladi
+ok   System32 dagi boshqa dastur (cmd) yopiladi
+ok   powershell yopiladi
+ok   regedit va explorer yopiladi
+ok   Task Manager yopiladi
+ok   tizim jarayonlari (sihost, ctfmon, dwm) ishlaydi
+ok   tizim jarayoni nomi Windows papkasidan tashqarida ishlamaydi
+ok   disk ildizidagi dastur butun diskni ochmaydi
+ok   profildagi dastur butun profilni ochmaydi
+ok   qo'shtirnoq va / belgili yo'l tushuniladi
+ok   Chrome papkasi Program Files ni ochmaydi
+ok   qo'shimcha papka ichidagi dastur ochiladi
+ok   qo'shimcha aniq fayl ochiladi, yonidagisi yo'q
+ok   kioskning o'z dasturlari ishlaydi
+ok   WebView2 ishlaydi
+ok   yo'li noma'lum jarayonga tegilmaydi
+ok   FindApp yordamchi jarayonni dasturiga bog'laydi
+ok   FindApp begona jarayon uchun null
+ok   1.10.0 > 1.2.0
+ok   1.2.0 = 1.2.0+abc
+ok   0.9.9 < 1.0.0
+ok   imzo: to'g'ri imzo qabul qilinadi
+ok   imzo: bo'sh imzo rad etiladi
+ok   imzo: boshqa kalit rad etiladi
+ok   imzo: o'zgartirilgan fayl rad etiladi
+ok   sha256 64 belgili kichik hex
+ok   JSON: server siyosati o'qiladi, noma'lum maydon xalaqit bermaydi
+ok   JSON: maydon kelmasa eng qattiq standart qoladi
+ok   korzinka: mavjud fayllar omborga ulanadi, vaqtinchalik fayllar yo'q
+ok   korzinka: o'chirilgan fayl korzinkaga tushadi
+ok   korzinka: hajm va papka to'g'ri, xabar berildi
+ok   korzinka: ma'lumot diskda saqlangan
+ok   korzinka: tiklash faylni joyiga qaytaradi
+ok   korzinka: noma'lum identifikator tiklanmaydi
+ok   korzinka: tiklangan fayl qayta o'chirilsa yana tushadi
+ok   korzinka: nom band bo'lsa '(tiklangan)' qo'shiladi
+ok   korzinka: o'chirilgan papkadagi fayl saqlanadi
+ok   korzinka: tiklashda papka qayta yaratiladi
+ok   korzinka: ustidan yozilgan faylning eski versiyasi saqlanadi
+ok   korzinka: yangi versiya ham o'chirilganda saqlanadi
+ok   korzinka: o'chirish + nom o'zgartirish ham 'ustidan yozildi' deb belgilanadi
+ok   korzinka: Word uslubidagi saqlashda eski versiya asl nomi bilan saqlanadi
+ok   korzinka: butunlay o'chirish ombordagi faylni ham o'chiradi
+ok   korzinka: ro'yxat diskdan o'qiladi, oflayn o'chirish aniqlanadi
+ok   korzinka: eski versiyalar 7 kundan keyin tozalanadi
+ok   korzinka: 30 kundan keyin butunlay tozalanadi
+ok   korzinka: joy chegarasidan oshsa eng eskisi o'chiriladi
+ok   korzinka: tozalash hammasini o'chiradi
+ok   korzinka: kuzatuv o'chirilganda ombor bo'shaydi, fayllar joyida
+Hammasi o'tdi.
+--- [3/3] publish.ps1 
+Yig'ilmoqda: Kiosk.Agent
+  Определение проектов для восстановления...
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\Kiosk.Core.csproj (за 61 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\Kiosk.Agent.csproj (за 178 мс).
+  Kiosk.Core -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\bin\Release\net8.0\Kiosk.Core.dll
+  Kiosk.Agent -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\bin\Release\net8.0-windows\win-x64\Kiosk.Agent.dll
+  Kiosk.Agent -> D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.1.0\Agent\
+Yig'ilmoqda: Kiosk.Shell
+  Определение проектов для восстановления...
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\Kiosk.Shell.csproj (за 78 мс).
+  Проектов обновлено для восстановления: 1 из 2.
+  Kiosk.Core -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\bin\Release\net8.0\Kiosk.Core.dll
+  Kiosk.Shell -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\bin\Release\net8.0-windows\win-x64\Kiosk.Shell.dll
+  Kiosk.Shell -> D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.1.0\Shell\
+Yig'ilmoqda: Kiosk.Updater
+  Определение проектов для восстановления...
+  Все проекты обновлены для восстановления.
+  Kiosk.Updater -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Updater\bin\Release\net8.0-windows\win-x64\Kiosk.Updater.dll
+  Kiosk.Updater -> D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.1.0\Updater\
+Yig'ilmoqda: o'rnatuvchi (exe)
+  Определение проектов для восстановления...
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\Kiosk.Setup.csproj (за 1,47 с).
+  Kiosk.Setup -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\bin\Release\net8.0-windows\win-x64\Kiosk.Setup.dll
+  Kiosk.Setup -> D:\tim-project\desktop-kiosk\windows\dist\setup-build\
+
+Tayyor:
+  O'rnatuvchi (exe):  D:\tim-project\desktop-kiosk\windows\dist\kiosk-setup-0.1.0.exe
+  O'rnatish paketi:   D:\tim-project\desktop-kiosk\windows\dist\kiosk-setup-0.1.0.zip
+  Yangilanish paketi: D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.1.0.zip
+  SHA-256:            934e528adaec93db189a2da5d805071d8692d054e2f09eec21524a42ff531dea
+
+Keyingi qadam: paketni imzolang va imzoni admin paneldagi 'Versiya Yuklash' oynasiga qo'ying:
+  node ..\tools\sign-release.mjs sign "D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.1.0.zip" <release-private.pem>
+[TAYYOR] 

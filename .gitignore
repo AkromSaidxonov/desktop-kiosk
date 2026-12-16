@@ -1,0 +1,9 @@
+node_modules/
+dist/
+bin/
+obj/
+.env
+*.pem
+server/data/
+*.user
+.vs/
