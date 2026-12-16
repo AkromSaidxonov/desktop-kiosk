@@ -129,6 +129,22 @@ public sealed class ServerLink : BackgroundService
             {
                 _log.LogError("Server tokenni rad etdi: {Message}", ex.Message);
                 wait = TimeSpan.FromMinutes(5);
+                // Kompyuter serverdagi ro'yxatdan chiqarilgan. O'rnatuvchi yangi kalit qoldirgan bo'lsa,
+                // eski token o'chiriladi va kompyuter shu kalit bilan qaytadan ro'yxatdan o'tadi.
+                if (File.Exists(AgentOptions.EnrollKeyFile))
+                {
+                    try
+                    {
+                        File.Delete(AgentOptions.TokenFile);
+                        _state.SetEnrolled(false);
+                        _log.LogInformation("Eski token o'chirildi: yangi kalit bilan qayta ro'yxatdan o'tiladi");
+                        wait = TimeSpan.FromSeconds(3);
+                    }
+                    catch (IOException io)
+                    {
+                        _log.LogWarning("Eski tokenni o'chirib bo'lmadi: {Message}", io.Message);
+                    }
+                }
             }
             catch (Exception ex)
             {
