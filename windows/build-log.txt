@@ -1,17 +1,17 @@
-TIM Kiosk build 0.2.0 - 16.12.2026 10:58:29,44 
+TIM Kiosk build 0.2.1 - 16.12.2026 11:46:28,38 
 --- dotnet --list-sdks 
 8.0.428 [C:\Program Files\dotnet\sdk]
 --- [1/3] dotnet build 
   Определение проектов для восстановления...
-  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\Kiosk.Core.csproj (за 46 мс).
-  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\Kiosk.Setup.csproj (за 46 мс).
-  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\Kiosk.Shell.csproj (за 46 мс).
-  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\Kiosk.Agent.csproj (за 148 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\Kiosk.Core.csproj (за 48 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\Kiosk.Shell.csproj (за 49 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\Kiosk.Setup.csproj (за 48 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\Kiosk.Agent.csproj (за 155 мс).
   Проектов обновлено для восстановления: 2 из 6.
   Kiosk.Core -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\bin\Release\net8.0\Kiosk.Core.dll
   Kiosk.Updater -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Updater\bin\Release\net8.0-windows\win-x64\Kiosk.Updater.dll
-  Kiosk.Setup -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\bin\Release\net8.0-windows\win-x64\Kiosk.Setup.dll
   Kiosk.SelfTest -> D:\tim-project\desktop-kiosk\windows\tests\Kiosk.SelfTest\bin\Release\net8.0\Kiosk.SelfTest.dll
+  Kiosk.Setup -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\bin\Release\net8.0-windows\win-x64\Kiosk.Setup.dll
   Kiosk.Agent -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\bin\Release\net8.0-windows\win-x64\Kiosk.Agent.dll
   Kiosk.Shell -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\bin\Release\net8.0-windows\win-x64\Kiosk.Shell.dll
 
@@ -19,7 +19,7 @@ TIM Kiosk build 0.2.0 - 16.12.2026 10:58:29,44
     Предупреждений: 0
     Ошибок: 0
 
-Прошло времени 00:00:02.94
+Прошло времени 00:00:02.64
 --- [2/3] Kiosk.SelfTest 
 ok   PIN: to'g'ri kod qabul qilinadi
 ok   PIN: noto'g'ri kod rad etiladi
@@ -66,6 +66,9 @@ ok   qidiruv: kiosk profilidagi Telegram topiladi
 ok   qidiruv: o'rnatilmagan dastur null
 ok   qidiruv: siyosatda faqat topilgan dasturlar qoladi, qolgan sozlamalar saqlanadi
 ok   qidiruv: topilgan dastur va uning yordamchi jarayonlari ishlaydi
+ok   ish stoli: kiosk rejimida Explorer yopiladi, ish stoli rejimida ishlaydi
+ok   ish stoli: ruxsatsiz dastur va tizim vositalari baribir yopiladi
+ok   ish stoli: rejim JSON dan o'qiladi, kelmasa kiosk
 ok   lnk: oddiy yorliq o'qiladi
 ok   lnk: Unicode yo'l o'qiladi
 ok   lnk: lokal bo'lmagan yoki buzilgan yorliq null
@@ -95,34 +98,34 @@ Hammasi o'tdi.
 Yig'ilmoqda: Kiosk.Agent
   Определение проектов для восстановления...
   Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\Kiosk.Core.csproj (за 59 мс).
-  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\Kiosk.Agent.csproj (за 184 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\Kiosk.Agent.csproj (за 180 мс).
   Kiosk.Core -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\bin\Release\net8.0\Kiosk.Core.dll
   Kiosk.Agent -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\bin\Release\net8.0-windows\win-x64\Kiosk.Agent.dll
-  Kiosk.Agent -> D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.0\Agent\
+  Kiosk.Agent -> D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.1\Agent\
 Yig'ilmoqda: Kiosk.Shell
   Определение проектов для восстановления...
-  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\Kiosk.Shell.csproj (за 105 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\Kiosk.Shell.csproj (за 82 мс).
   Проектов обновлено для восстановления: 1 из 2.
   Kiosk.Core -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\bin\Release\net8.0\Kiosk.Core.dll
   Kiosk.Shell -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\bin\Release\net8.0-windows\win-x64\Kiosk.Shell.dll
-  Kiosk.Shell -> D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.0\Shell\
+  Kiosk.Shell -> D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.1\Shell\
 Yig'ilmoqda: Kiosk.Updater
   Определение проектов для восстановления...
   Все проекты обновлены для восстановления.
   Kiosk.Updater -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Updater\bin\Release\net8.0-windows\win-x64\Kiosk.Updater.dll
-  Kiosk.Updater -> D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.0\Updater\
+  Kiosk.Updater -> D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.1\Updater\
 Yig'ilmoqda: o'rnatuvchi (exe)
   Определение проектов для восстановления...
-  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\Kiosk.Setup.csproj (за 218 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\Kiosk.Setup.csproj (за 182 мс).
   Kiosk.Setup -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\bin\Release\net8.0-windows\win-x64\Kiosk.Setup.dll
   Kiosk.Setup -> D:\tim-project\desktop-kiosk\windows\dist\setup-build\
 
 Tayyor:
-  O'rnatuvchi (exe):  D:\tim-project\desktop-kiosk\windows\dist\kiosk-setup-0.2.0.exe
-  O'rnatish paketi:   D:\tim-project\desktop-kiosk\windows\dist\kiosk-setup-0.2.0.zip
-  Yangilanish paketi: D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.0.zip
-  SHA-256:            6a750b8c35f5e6cf3536561eef4f4626279fdb21e2a8479b81a729ebaf5a789f
+  O'rnatuvchi (exe):  D:\tim-project\desktop-kiosk\windows\dist\kiosk-setup-0.2.1.exe
+  O'rnatish paketi:   D:\tim-project\desktop-kiosk\windows\dist\kiosk-setup-0.2.1.zip
+  Yangilanish paketi: D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.1.zip
+  SHA-256:            071bef47e0456705029de67492dfaccc7402b6416ecb6cd0c71eadf38f1110da
 
 Keyingi qadam: paketni imzolang va imzoni admin paneldagi 'Versiya Yuklash' oynasiga qo'ying:
-  node ..\tools\sign-release.mjs sign "D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.0.zip" <release-private.pem>
+  node ..\tools\sign-release.mjs sign "D:\tim-project\desktop-kiosk\windows\dist\kiosk-0.2.1.zip" <release-private.pem>
 [TAYYOR] 

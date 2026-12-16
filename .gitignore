@@ -7,3 +7,4 @@ obj/
 server/data/
 *.user
 .vs/
+windows/release-server.txt

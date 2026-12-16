@@ -13,7 +13,7 @@ where dotnet >nul 2>&1
 if errorlevel 1 (
   echo [XATO] dotnet topilmadi. .NET 8 SDK ni o'rnating: https://dotnet.microsoft.com/download/dotnet/8.0
   echo [XATO] dotnet topilmadi >> "%LOG%"
-  pause
+  if not defined KIOSK_NOPAUSE pause
   exit /b 1
 )
 echo --- dotnet --list-sdks >> "%LOG%"
@@ -29,7 +29,7 @@ if not "%ERRORLEVEL%"=="0" (
   echo.
   echo O'rnatgach, bu oynani yoping va build.cmd ni qayta ishga tushiring.
   echo [XATO] .NET SDK topilmadi >> "%LOG%"
-  pause
+  if not defined KIOSK_NOPAUSE pause
   exit /b 1
 )
 
@@ -54,7 +54,7 @@ echo TAYYOR. Paketlar: %~dp0dist
 echo   kiosk-setup-%VERSION%.exe  - O'RNATUVCHI: kiosk kompyuterida ikki marta bosing
 echo   kiosk-setup-%VERSION%.zip  - xuddi shu paket, qo'lda o'rnatish uchun ^(install.ps1^)
 echo   kiosk-%VERSION%.zip        - admin panelga yuklanadigan yangilanish
-pause
+if not defined KIOSK_NOPAUSE pause
 exit /b 0
 
 :fail
@@ -62,5 +62,5 @@ echo [XATO] >> "%LOG%"
 echo.
 echo XATO chiqdi. Tafsilot: %LOG%
 echo Shu faylni o'zgartirmasdan qoldiring va Claude ga "build xato berdi" deb yozing.
-pause
+if not defined KIOSK_NOPAUSE pause
 exit /b 1
