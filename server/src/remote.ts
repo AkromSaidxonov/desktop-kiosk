@@ -50,6 +50,8 @@ function sameHash(token: string, expectedHash: string | null): boolean {
  */
 export class RemoteHub {
   private readonly sessions = new Map<string, Session>();
+  /** Ko'ruvchi ulanishidan oldin tugagan sessiyalar: sabab qisqa vaqt saqlanadi, ko'ruvchiga yetkazish uchun. */
+  private readonly ended = new Map<string, { reason: string; viewerTicket: string | null }>();
 
   constructor(private readonly ctx: Pick<Ctx, 'db' | 'hub'>) {}
 
@@ -115,7 +117,15 @@ export class RemoteHub {
   /** WebSocket ulanishini sessiyaga biriktiradi. Chipta noto'g'ri bo'lsa, false. */
   join(sessionId: string, role: 'device' | 'viewer', ticket: string, socket: WebSocket): boolean {
     const session = this.sessions.get(sessionId);
-    if (!session) return false;
+    if (!session) {
+      // Agent sessiyani ko'ruvchi ulanishidan oldin rad etgan bo'lishi mumkin: sababni aytib yopamiz.
+      const gone = this.ended.get(sessionId);
+      if (role !== 'viewer' || !gone || !sameHash(ticket, gone.viewerTicket)) return false;
+      this.ended.delete(sessionId);
+      socket.send(JSON.stringify({ type: 'end', reason: gone.reason }));
+      socket.close(1000);
+      return true;
+    }
     if (role === 'device') {
       if (!sameHash(ticket, session.deviceTicket)) return false;
       session.deviceTicket = null; // Chipta bir martalik.
@@ -157,6 +167,10 @@ export class RemoteHub {
   private end(session: Session, reason: string): void {
     if (!this.sessions.delete(session.id)) return;
     for (const t of session.timers) clearTimeout(t);
+    if (!session.viewer && session.viewerTicket) {
+      this.ended.set(session.id, { reason, viewerTicket: session.viewerTicket });
+      setTimeout(() => this.ended.delete(session.id), 60_000).unref();
+    }
     const payload = JSON.stringify({ type: 'end', reason });
     for (const socket of [session.viewer, session.device]) {
       if (!socket || socket.readyState !== socket.OPEN) continue;

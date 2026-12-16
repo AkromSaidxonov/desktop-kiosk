@@ -195,3 +195,29 @@ input::placeholder, textarea::placeholder { color: var(--label2); }
 @media (prefers-reduced-motion: reduce) {
   * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* ---------- Kompyuter va guruh sahifalari ---------- */
+.btn.back { padding-left: 4px; gap: 4px; display: inline-flex; align-items: center; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+.btn svg { vertical-align: -3px; }
+.segmented.tabs { align-self: flex-start; }
+.segmented.tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 20px; align-items: start; }
+@media (max-width: 1000px) { .columns { grid-template-columns: 1fr; } }
+.stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+tr.pending > * { background: var(--fill); }
+.file-name { display: inline-flex; align-items: center; gap: 8px; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.crumbs > span { display: inline-flex; align-items: center; gap: 2px; color: var(--label2); }
+.logo-thumb { width: 22px; height: 22px; object-fit: contain; border-radius: 5px; }
+.logo-preview { width: 96px; height: 48px; object-fit: contain; border-radius: 8px; border: 1px solid var(--sep); background: var(--cell); }
+.empty-logo { display: inline-flex; align-items: center; justify-content: center; font-size: 12px; color: var(--label2); }
+.chat { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.chat-log { display: flex; flex-direction: column; gap: 8px; min-height: 240px; max-height: 52vh; overflow-y: auto; padding: 4px; }
+.bubble { max-width: 78%; padding: 8px 12px; border-radius: 16px; }
+.bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble small { display: block; margin-top: 2px; font-size: 11px; opacity: 0.8; }
+.bubble.mine { align-self: flex-end; background: var(--accentfill); color: #fff; }
+.bubble.theirs { align-self: flex-start; background: var(--fill); color: var(--label); }
+.chat-form { display: flex; gap: 8px; }
+.chat-form input { flex: 1; }

@@ -8,7 +8,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Ctx } from './app.js';
 import { audit } from './db.js';
-import { COMMAND_TYPES, Policy, PolicyObject, RecycleReport, parseCommand } from './protocol.js';
+import { chatView } from './hub.js';
+import { AllowedApp, COMMAND_TYPES, InstalledApp, Policy, PolicyObject, RecycleReport, defaultPolicy, parseCommand } from './protocol.js';
 import { hashPin, hashToken, newToken, verifyPassword } from './security.js';
 
 const Id = z.object({ id: z.string().uuid() });
@@ -51,6 +52,23 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx): Promise<void>
     return { token, username: admin.username };
   });
 
+  // Faylni yuklab olish: brauzer oddiy havola orqali ochadi, shuning uchun token o'rniga bir martalik chipta ishlatiladi.
+  app.get('/api/files/download/:ticket', async (req, reply) => {
+    const { ticket } = z.object({ ticket: z.string().min(20).max(200) }).parse(req.params);
+    const found = ctx.files.takeTicket(ticket);
+    if (!found) return reply.code(404).send({ error: 'Havola eskirgan. Faylni qaytadan tanlang.' });
+    const incoming = await ctx.files.requestFile(found.deviceId, found.path);
+    const name = found.path.split(/[\\/]/).pop() || 'fayl';
+    incoming.stream.once('end', incoming.finish).once('error', incoming.finish).once('close', incoming.finish);
+    reply.raw.once('close', () => incoming.stream.destroy());
+    await audit(db, found.actor, 'files.download', found.deviceId, { path: found.path, size: incoming.size });
+    reply
+      .header('content-type', 'application/octet-stream')
+      .header('content-disposition', `attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    if (incoming.size !== null) reply.header('content-length', incoming.size);
+    return reply.send(incoming.stream);
+  });
+
   // Quyidagi barcha yo'llar administrator tokenini talab qiladi.
   app.register(async (api) => {
     api.addHook('onRequest', app.authenticate);
@@ -59,7 +77,8 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx): Promise<void>
 
     // ---------- Kompyuterlar ----------
     const deviceSelect = `
-      SELECT d.*, g.name AS group_name, g.policy_version
+      SELECT d.*, g.name AS group_name, g.policy_version,
+        (SELECT count(*) FROM chat_messages c WHERE c.device_id = d.id AND c.sender = 'device' AND c.read_at IS NULL) AS unread_chat
       FROM devices d JOIN groups g ON g.id = d.group_id`;
 
     const deviceView = (row: any) => {
@@ -82,6 +101,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx): Promise<void>
         ip: st.ip ?? '',
         policyCurrent: st.policyVersion === row.policy_version,
         recycleCount: Number(row.recycle?.totalCount ?? 0),
+        unreadChat: Number(row.unread_chat ?? 0),
         helpRequestedAt: row.help_requested_at,
         lastSeenAt: row.last_seen_at,
         createdAt: row.created_at,
@@ -91,6 +111,86 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx): Promise<void>
     api.get('/api/devices', async () => {
       const { rows } = await db.query(`${deviceSelect} ORDER BY d.name`);
       return rows.map(deviceView);
+    });
+
+    api.get('/api/devices/:id', async (req, reply) => {
+      const { id } = Id.parse(req.params);
+      const { rows } = await db.query(`${deviceSelect} WHERE d.id = $1`, [id]);
+      if (!rows[0]) return reply.code(404).send({ error: 'Kompyuter topilmadi' });
+      return deviceView(rows[0]);
+    });
+
+    // ---------- Kompyuterdagi dasturlar ----------
+    api.get('/api/devices/:id/apps', async (req, reply) => {
+      const { id } = Id.parse(req.params);
+      const { rows } = await db.query(
+        `SELECT d.extra_apps, d.installed_apps, d.installed_apps_at, g.policy
+         FROM devices d JOIN groups g ON g.id = d.group_id WHERE d.id = $1`,
+        [id],
+      );
+      if (!rows[0]) return reply.code(404).send({ error: 'Kompyuter topilmadi' });
+      return {
+        groupApps: Policy.parse(rows[0].policy).allowedApps,
+        deviceApps: z.array(AllowedApp).catch([]).parse(rows[0].extra_apps),
+        installed: z.array(InstalledApp).catch([]).parse(rows[0].installed_apps),
+        installedAt: rows[0].installed_apps_at,
+      };
+    });
+
+    // Shu kompyuterga (guruh siyosatiga qo'shimcha) ruxsat berilgan dasturlar.
+    api.put('/api/devices/:id/apps', async (req, reply) => {
+      const { id } = Id.parse(req.params);
+      const body = z.object({ deviceApps: z.array(AllowedApp).max(40) }).parse(req.body);
+      const { rows } = await db.query('UPDATE devices SET extra_apps = $2::jsonb WHERE id = $1 RETURNING name', [
+        id,
+        JSON.stringify(body.deviceApps),
+      ]);
+      if (!rows[0]) return reply.code(404).send({ error: 'Kompyuter topilmadi' });
+      await audit(db, actorOf(req), 'device.apps', id, { name: rows[0].name, apps: body.deviceApps.map((a) => a.name) });
+      await hub.sendPolicy(id);
+      return { deviceApps: body.deviceApps };
+    });
+
+    // ---------- Suhbat ----------
+    api.get('/api/devices/:id/chat', async (req) => {
+      const { id } = Id.parse(req.params);
+      await db.query(`UPDATE chat_messages SET read_at = now() WHERE device_id = $1 AND sender = 'device' AND read_at IS NULL`, [id]);
+      const { rows } = await db.query(
+        `SELECT id, sender, author, body, created_at FROM chat_messages WHERE device_id = $1 ORDER BY id DESC LIMIT 200`,
+        [id],
+      );
+      return rows.reverse().map(chatView);
+    });
+
+    api.post('/api/devices/:id/chat', async (req, reply) => {
+      const { id } = Id.parse(req.params);
+      const body = z.object({ text: z.string().trim().min(1).max(1000) }).parse(req.body);
+      const exists = await db.query('SELECT 1 FROM devices WHERE id = $1', [id]);
+      if (!exists.rowCount) return reply.code(404).send({ error: 'Kompyuter topilmadi' });
+      const { rows } = await db.query(
+        `INSERT INTO chat_messages (device_id, sender, author, body) VALUES ($1, 'admin', $2, $3)
+         RETURNING id, sender, author, body, created_at`,
+        [id, actorOf(req), body.text],
+      );
+      const message = chatView(rows[0]);
+      const delivered = hub.send(id, { type: 'chat', replace: false, messages: [message] });
+      return reply.code(201).send({ ...message, delivered });
+    });
+
+    // ---------- Fayllar ----------
+    const FsPath = z.string().max(600).regex(/^[^\u0000-\u001f"<>|?*]*$/, 'Yo‘l noto‘g‘ri');
+
+    api.get('/api/devices/:id/files', async (req) => {
+      const { id } = Id.parse(req.params);
+      const { path: dir } = z.object({ path: FsPath.default('') }).parse(req.query);
+      return ctx.files.list(id, dir);
+    });
+
+    api.post('/api/devices/:id/files/download', async (req, reply) => {
+      const { id } = Id.parse(req.params);
+      const body = z.object({ path: FsPath.min(3) }).parse(req.body);
+      if (!hub.isOnline(id)) return reply.code(409).send({ error: 'Kompyuter offline' });
+      return { url: `/api/files/download/${ctx.files.createTicket(id, body.path, actorOf(req))}` };
     });
 
     api.patch('/api/devices/:id', async (req, reply) => {
@@ -224,7 +324,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx): Promise<void>
       if (taken.rowCount) return reply.code(409).send({ error: 'Bu nomli guruh bor' });
       const { rows } = await db.query(
         'INSERT INTO groups (name, channel, policy) VALUES ($1, $2, $3::jsonb) RETURNING *',
-        [body.name, body.channel, JSON.stringify(Policy.parse({}))],
+        [body.name, body.channel, JSON.stringify(defaultPolicy())],
       );
       await audit(db, actorOf(req), 'group.create', rows[0].id, { name: body.name });
       return reply.code(201).send(groupView(rows[0]));
@@ -294,6 +394,8 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx): Promise<void>
         groupName: r.group_name,
         expiresAt: r.expires_at,
         usedCount: r.used_count,
+        /** Hali hech bir kompyuter shu kalit bilan ulanmagan va muddati o'tmagan. */
+        pending: r.used_count === 0 && (r.expires_at === null || new Date(r.expires_at).getTime() > Date.now()),
         createdAt: r.created_at,
       }));
     });

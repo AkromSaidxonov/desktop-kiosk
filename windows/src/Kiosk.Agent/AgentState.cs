@@ -11,6 +11,10 @@ public sealed class AgentState
 {
     private readonly object _lock = new();
     private Policy _policy = new();
+    private Policy _effective = new();
+    private readonly List<ChatMessage> _chat = new();
+    private List<InstalledApp> _installed = new();
+    private string _logoHash = "";
     private int _policyVersion;
     private string _deviceName = Environment.MachineName;
     private bool _connected;
@@ -31,7 +35,77 @@ public sealed class AgentState
     /// <summary>Yangilanishni tekshirish kerak (true: avtomatik yangilanish o'chiq bo'lsa ham).</summary>
     public event Action<bool>? UpdateRequested;
 
-    public Policy Policy { get { lock (_lock) return _policy; } }
+    /// <summary>Shu kompyuterga moslangan siyosat: dastur yo'llari to'liq, topilmagan dasturlar chiqarilgan.</summary>
+    public Policy Policy { get { lock (_lock) return _effective; } }
+    /// <summary>Siyosatni shu kompyuterga moslaydi (AppCatalog o'rnatadi). Berilmasa, siyosat o'z holicha ishlatiladi.</summary>
+    public Func<Policy, Policy>? PolicyAdapter { get; set; }
+
+    /// <summary>Suhbat xabarlari keldi (true: tarix to'liq almashtirildi).</summary>
+    public event Action<List<ChatMessage>, bool>? ChatReceived;
+    /// <summary>Xodim adminga xabar yozdi.</summary>
+    public event Action<string>? ChatOutgoing;
+    /// <summary>O'rnatilgan dasturlar ro'yxati o'zgardi.</summary>
+    public event Action? InstalledAppsChanged;
+
+    public List<ChatMessage> ChatHistory { get { lock (_lock) return _chat.ToList(); } }
+    public List<InstalledApp> InstalledApps { get { lock (_lock) return _installed; } }
+
+    public void SendChat(string text) => ChatOutgoing?.Invoke(text);
+
+    public void AddChat(List<ChatMessage> messages, bool replace)
+    {
+        lock (_lock)
+        {
+            if (replace) _chat.Clear();
+            foreach (var message in messages)
+            {
+                if (_chat.All(m => m.Id != message.Id)) _chat.Add(message);
+            }
+            if (_chat.Count > 100) _chat.RemoveRange(0, _chat.Count - 100);
+        }
+        ChatReceived?.Invoke(messages, replace);
+    }
+
+    public void SetInstalledApps(List<InstalledApp> apps)
+    {
+        lock (_lock)
+        {
+            if (_installed.Count == apps.Count && _installed.Zip(apps).All(p => p.First.Path == p.Second.Path && p.First.Name == p.Second.Name)) return;
+            _installed = apps;
+        }
+        InstalledAppsChanged?.Invoke();
+    }
+
+    /// <summary>Siyosatdagi dasturlarni qayta qidiradi (dastur keyinroq o'rnatilgan bo'lishi mumkin).</summary>
+    public void RefreshApps()
+    {
+        Policy raw;
+        lock (_lock) raw = _policy;
+        var adapted = Adapt(raw);
+        bool changed;
+        lock (_lock)
+        {
+            if (!ReferenceEquals(raw, _policy)) return; // Shu orada yangi siyosat keldi.
+            changed = !_effective.AllowedApps.Select(a => a.Path).SequenceEqual(adapted.AllowedApps.Select(a => a.Path), StringComparer.OrdinalIgnoreCase);
+            _effective = adapted;
+        }
+        if (changed) Changed?.Invoke();
+    }
+
+    private Policy Adapt(Policy policy)
+    {
+        try
+        {
+            return PolicyAdapter?.Invoke(policy) ?? policy;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or JsonException)
+        {
+            return policy;
+        }
+    }
+
+    private static string HashOf(string? logo) =>
+        string.IsNullOrEmpty(logo) ? "" : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(logo)))[..16];
     public int PolicyVersion { get { lock (_lock) return _policyVersion; } }
     public bool Connected { get { lock (_lock) return _connected; } }
     public DateTime? MaintenanceUntilUtc { get { lock (_lock) return _maintenanceUntilUtc; } }
@@ -84,11 +158,14 @@ public sealed class AgentState
     /// <summary>Serverdan kelgan siyosatni qabul qiladi va diskka saqlaydi (oflayn ishlash uchun).</summary>
     public void SetPolicy(int version, string deviceName, Policy policy)
     {
+        var adapted = Adapt(policy);
         lock (_lock)
         {
             _policyVersion = version;
             _deviceName = string.IsNullOrWhiteSpace(deviceName) ? Environment.MachineName : deviceName;
             _policy = policy;
+            _effective = adapted;
+            _logoHash = HashOf(policy.Logo);
         }
         try
         {
@@ -112,11 +189,14 @@ public sealed class AgentState
             if (!File.Exists(AgentOptions.PolicyFile)) return;
             var stored = Json.Deserialize<StoredPolicy>(File.ReadAllText(AgentOptions.PolicyFile));
             if (stored?.Policy is null) return;
+            var adapted = Adapt(stored.Policy);
             lock (_lock)
             {
                 _policyVersion = stored.Version;
                 _deviceName = string.IsNullOrWhiteSpace(stored.DeviceName) ? Environment.MachineName : stored.DeviceName;
                 _policy = stored.Policy;
+                _effective = adapted;
+                _logoHash = HashOf(stored.Policy.Logo);
             }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
@@ -132,11 +212,14 @@ public sealed class AgentState
             {
                 DeviceName = _deviceName,
                 CompanyName = _policy.CompanyName,
+                LogoHash = _logoHash,
+                Logo = _policy.Logo,
+                AllowWallpaper = _policy.AllowWallpaper,
                 Version = AgentOptions.Version,
                 Connected = _connected,
                 Enrolled = _enrolled,
-                Apps = _policy.AllowedApps
-                    .Select(a => new ShellApp { Id = a.Id, Name = a.Name, Description = a.Description, Icon = a.Icon })
+                Apps = _effective.AllowedApps
+                    .Select(a => new ShellApp { Id = a.Id, ExePath = a.Path, Name = a.Name, Description = a.Description, Icon = a.Icon })
                     .ToList(),
                 DeleteMode = _policy.DeleteMode is "block" or "recycle" && _policy.ProtectedPaths.Count > 0 ? _policy.DeleteMode : "",
                 RecycleDays = _policy.RecycleDays,

@@ -1,13 +1,16 @@
 import { z } from 'zod';
 
 /** Kiosk oynasida ko'rsatiladigan belgi nomlari (shell ichida chizilgan). */
-export const APP_ICONS = ['app', 'cash', 'chart', 'document', 'globe', 'calculator', 'printer', 'folder', 'mail'] as const;
+export const APP_ICONS = ['app', 'cash', 'chart', 'document', 'globe', 'calculator', 'printer', 'folder', 'mail', 'table', 'slides', 'chat'] as const;
 
 export const AllowedApp = z.object({
   id: z.string().min(1).max(64).regex(/^[a-z0-9-]+$/),
   name: z.string().min(1).max(60),
   description: z.string().max(120).default(''),
-  /** .exe ning to'liq yo'li, masalan C:\Program Files\App\app.exe */
+  /**
+   * .exe ning to'liq yo'li (C:\Program Files\App\app.exe) yoki faqat fayl nomi (excel.exe).
+   * Fayl nomi berilsa, agent uni kompyuterning o'zidan qidirib topadi (App Paths, Program Files, kiosk profili).
+   */
   path: z.string().min(3).max(400),
   args: z.string().max(400).default(''),
   icon: z.enum(APP_ICONS).default('app'),
@@ -17,6 +20,15 @@ export type AllowedApp = z.infer<typeof AllowedApp>;
 /** Guruh siyosati. exitPinHash faqat server va agent o'rtasida yuradi, admin API ga chiqmaydi. */
 export const PolicyObject = z.object({
   companyName: z.string().max(60).default('Kiosk'),
+  /** Kompaniya logosi: kichik PNG/JPEG/WebP rasm, data URL ko'rinishida (kiosk oynasida ko'rsatiladi). */
+  logo: z
+    .string()
+    .max(400_000)
+    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/)
+    .nullable()
+    .default(null),
+  /** Xodim kiosk oynasiga o'z fon rasmini qo'ya oladi. */
+  allowWallpaper: z.boolean().default(true),
   allowedApps: z.array(AllowedApp).max(40).default([]),
   /**
    * Himoyalangan papkalardagi o'chirish:
@@ -53,8 +65,46 @@ function migrateLegacy(value: unknown): unknown {
 export const Policy = z.preprocess(migrateLegacy, PolicyObject);
 export type Policy = z.infer<typeof PolicyObject>;
 
+/** Yangi guruhda darhol ruxsat etilgan dasturlar. Kompyuterda o'rnatilmagan dastur kiosk oynasida ko'rinmaydi. */
+export const DEFAULT_APPS: AllowedApp[] = [
+  { id: 'excel', name: 'Excel', description: 'Jadvallar', path: 'excel.exe', args: '', icon: 'table' },
+  { id: 'word', name: 'Word', description: 'Hujjatlar', path: 'winword.exe', args: '', icon: 'document' },
+  { id: 'powerpoint', name: 'PowerPoint', description: 'Taqdimotlar', path: 'powerpnt.exe', args: '', icon: 'slides' },
+  { id: 'chrome', name: 'Google Chrome', description: 'Brauzer', path: 'chrome.exe', args: '', icon: 'globe' },
+  { id: 'telegram', name: 'Telegram', description: 'Xabarlar', path: 'telegram.exe', args: '', icon: 'chat' },
+];
+
 export function defaultPolicy(): Policy {
-  return PolicyObject.parse({});
+  return PolicyObject.parse({ allowedApps: DEFAULT_APPS });
+}
+
+/** Guruh dasturlariga shu kompyuter uchun alohida ruxsat berilgan dasturlarni qo'shadi (id bo'yicha takrorlanmaydi). */
+export function mergeApps(groupApps: AllowedApp[], deviceApps: AllowedApp[]): AllowedApp[] {
+  const seen = new Set(groupApps.map((a) => a.id));
+  const paths = new Set(groupApps.map((a) => a.path.toLowerCase()));
+  const extra = deviceApps.filter((a) => !seen.has(a.id) && !paths.has(a.path.toLowerCase()));
+  return [...groupApps, ...extra].slice(0, 60);
+}
+
+/** Kompyuterda o'rnatilgan dastur (agent yuboradi). */
+export const InstalledApp = z.object({ name: z.string().min(1).max(120), path: z.string().min(3).max(400) });
+export type InstalledApp = z.infer<typeof InstalledApp>;
+
+/** Fayl brauzeridagi bitta qator. */
+export const FsEntry = z.object({
+  name: z.string().min(1).max(260),
+  dir: z.boolean(),
+  size: z.number().nonnegative().default(0),
+  modified: z.string().max(40).default(''),
+});
+export type FsEntry = z.infer<typeof FsEntry>;
+
+export interface ChatMessage {
+  id: number;
+  from: 'admin' | 'device';
+  author: string;
+  text: string;
+  at: string;
 }
 
 /** Agent bajaradigan buyruqlarning yopiq ro'yxati. Ixtiyoriy shell buyrug'i yo'q. */
@@ -145,6 +195,20 @@ export const AgentMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('helpRequest') }),
   z.object({ type: z.literal('recycleReport'), report: RecycleReport }),
   /** Agent masofaviy sessiyani boshlay olmaganda (kiosk sessiyasi yo'q, siyosat taqiqlagan va h.k.). */
+  /** Kompyuterda o'rnatilgan dasturlar ro'yxati (admin shulardan ruxsat beradi). */
+  z.object({ type: z.literal('apps'), apps: z.array(InstalledApp).max(500) }),
+  /** Xodimning adminga yozgan xabari. */
+  z.object({ type: z.literal('chat'), text: z.string().min(1).max(1000) }),
+  /** fsList / fsSend so'roviga javob. fsSend muvaffaqiyatli bo'lsa, javob o'rniga fayl HTTP orqali keladi. */
+  z.object({
+    type: z.literal('fsResult'),
+    reqId: z.string().uuid(),
+    ok: z.boolean(),
+    message: z.string().max(300).default(''),
+    path: z.string().max(600).default(''),
+    truncated: z.boolean().default(false),
+    entries: z.array(FsEntry).max(3000).default([]),
+  }),
   z.object({
     type: z.literal('remoteResult'),
     sessionId: z.string().uuid(),
@@ -160,7 +224,10 @@ export type ServerMessage =
   | { type: 'command'; id: string; command: CommandType; payload: Record<string, unknown>; expiresAt: string }
   | { type: 'updateAvailable' }
   | { type: 'remoteStart'; sessionId: string; ticket: string; control: boolean }
-  | { type: 'remoteStop'; sessionId: string };
+  | { type: 'remoteStop'; sessionId: string }
+  | { type: 'chat'; replace: boolean; messages: ChatMessage[] }
+  | { type: 'fsList'; reqId: string; path: string }
+  | { type: 'fsSend'; reqId: string; path: string };
 
 /** Admin (ko'ruvchi) -> kiosk: sichqoncha va klaviatura hodisalari. Koordinatalar 0..1 oralig'ida. */
 const Unit = z.number().min(0).max(1);

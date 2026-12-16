@@ -54,6 +54,19 @@ Guruh siyosatida «Himoyalangan papkalarda fayl o'chirish» → «Korzinkaga tus
 
 Jismoniy himoya dasturdan tashqarida: BIOS ga parol qo'ying, USB dan yuklashni o'chiring, iloji bo'lsa BitLocker yoqing.
 
+## 0.2.0 da qo'shilganlar
+
+- **Kompyuter sahifasi.** Ro'yxatdagi kompyuterga bosilganda uning sahifasi ochiladi: holat, buyruqlar, ekran, dasturlar, fayllar va suhbat shu yerda.
+- **Dasturlar.** Yangi guruhda Excel, Word, PowerPoint, Chrome va Telegram darhol ruxsat etilgan (`excel.exe` kabi nom bilan: agent ularni kompyuterdan o'zi topadi; o'rnatilmagan dastur kiosk ekranida ko'rinmaydi). Agent kompyuterda o'rnatilgan dasturlar ro'yxatini yuboradi, administrator shu ro'yxatdan bitta kompyuterga alohida ruxsat beradi.
+- **Fayllar.** Administrator kompyuterning barcha lokal disklarini ko'radi va fayllarni yuklab oladi (faqat o'qish; har bir yuklab olish jurnalga yoziladi). Server faylni saqlamaydi, agentdan brauzerga uzatadi.
+- **Suhbat.** Xodim kiosk panelidagi «Suhbat» orqali administratorga yozadi; administrator kompyuter sahifasidan javob beradi.
+- **Kiosk ko'rinishi.** Pastda panel (ochiq dasturlar orasida almashish, soat, suhbat, yordam), dasturlarning o'z belgilari, kompaniya nomi va logosi (guruh sozlamasida), xodim tanlaydigan fon rasmi.
+- **O'rnatuvchi.** `kiosk-setup-X.exe` endi oyna: server manzili, kalit va parol shu oynada kiritiladi. «Avtomatik kirish» belgilansa, kompyuter yonganda kiosk hisobiga o'zi kiradi (parol Windows ning LSA maxfiy omborida saqlanadi).
+- **Kompyuter qo'shish.** Kalit yaratilgach, ro'yxatda «Kutilmoqda» qatori turadi; kompyuter ulangach, o'rniga o'sha kompyuter chiqadi.
+- **Masofaviy ekran.** Kiosk hisobi tizimga kirmagan bo'lsa, endi «Aloqa uzildi» emas, aniq sabab ko'rsatiladi. Ekran faqat kiosk hisobi kirgan paytda uzatiladi.
+
+Telegram haqida: u odatda o'rnatgan foydalanuvchining profiliga tushadi. Kioskda ko'rinishi uchun uni `C:\Program Files\Telegram Desktop` ga o'rnating yoki xizmat rejimida kiosk hisobi ostida o'rnating.
+
 ## Ishga tushirish
 
 ### 1. Server
@@ -108,7 +121,7 @@ Natija `windows\dist` da: `kiosk-setup-1.0.0.exe` (o'rnatuvchi), `kiosk-setup-1.
 ### 5. Kioskga o'rnatish
 
 1. Admin panel → Kompyuterlar → «Kompyuter Qo'shish» → kalit oling.
-2. Kiosk kompyuteriga `kiosk-setup-*.exe` ni (yoniga `release-public.pem` ni) ko'chiring va ikki marta bosing: u administrator huquqini so'raydi, server manzili va kalitni so'raydi, keyin o'rnatadi. Parametr bilan ham bo'ladi: `kiosk-setup-1.0.0.exe /server=https://kiosk.example.uz /key=<kalit>`; olib tashlash: `/uninstall`.
+2. Kiosk kompyuteriga `kiosk-setup-*.exe` ni (yoniga `release-public.pem` ni) ko'chiring va ikki marta bosing: administrator huquqini so'raydi, keyin oynada server manzili, kalit va kiosk hisobi parolini kiritasiz. Parametr bilan ham bo'ladi: `kiosk-setup-1.0.0.exe /server=https://kiosk.example.uz /key=<kalit>`; olib tashlash: `/uninstall`.
 
    Yoki qo'lda: `kiosk-setup-*.zip` ni oching va administrator PowerShell da:
 
@@ -144,5 +157,3 @@ Bu kod Linux muhitida yozilgan, shuning uchun:
 - Korzinkada fayl ichini o'zgartirishdan ham himoya (kichik fayllardan davriy haqiqiy nusxa).
 - Admin panelda bir nechta administrator va rollar.
 - MSI o'rnatuvchi (WiX) va kod imzolash sertifikati.
-#   d e s k t o p - k i o s k  
- 

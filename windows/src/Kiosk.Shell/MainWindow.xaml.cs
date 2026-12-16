@@ -1,35 +1,46 @@
 using System.ComponentModel;
-using System.Runtime.InteropServices;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Shapes;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Kiosk.Core;
 using Microsoft.Win32;
 
 namespace Kiosk.Shell;
 
-/// <summary>Dastur plitkasi uchun ko'rinish modeli.</summary>
+/// <summary>Dastur plitkasi: dasturning o'z belgisi (bo'lsa) yoki chizilgan belgi.</summary>
 public sealed class AppTile
 {
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
     public string Description { get; init; } = "";
-    public Geometry Icon { get; init; } = Geometry.Empty;
-    public Visibility DescriptionVisibility => Description.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public ImageSource? Image { get; init; }
+    public Geometry Glyph { get; init; } = Geometry.Empty;
+    public Visibility ImageVisibility => Image is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility GlyphVisibility => Image is null ? Visibility.Visible : Visibility.Collapsed;
+}
+
+/// <summary>Suhbatdagi bitta xabar ko'rinishi.</summary>
+public sealed class ChatBubble
+{
+    public string Text { get; init; } = "";
+    public string Meta { get; init; } = "";
+    public HorizontalAlignment Alignment { get; init; }
+    public Brush Fill { get; init; } = Brushes.Transparent;
+    public Brush Ink { get; init; } = Brushes.Black;
 }
 
 /// <summary>
-/// Kiosk oynasi: Explorer o'rnida ochiladi. O'zi hech narsani ishga tushirmaydi va cheklamaydi:
-/// agentdan holatni oladi, foydalanuvchi tanlovini agentga yuboradi.
+/// Kiosk ish stoli: Explorer o'rnida ochiladi. Ruxsat etilgan dasturlar, kompaniya logosi, xabarlar va
+/// administrator bilan suhbat shu yerda; ochiq dasturlar orasida almashish pastdagi panel (TaskbarWindow) orqali.
+/// O'zi hech narsani ishga tushirmaydi va cheklamaydi: agentdan holatni oladi, tanlovni agentga yuboradi.
 /// </summary>
 public partial class MainWindow : Window
 {
-    public static readonly DependencyProperty TileWidthProperty =
-        DependencyProperty.Register(nameof(TileWidth), typeof(double), typeof(MainWindow), new PropertyMetadata(320d));
-
     // 24x24 katakdagi chiziqli belgilar (o'zimiz chizgan). Kalitlar server/src/protocol.ts dagi APP_ICONS bilan bir xil.
     private static readonly Dictionary<string, string> Icons = new()
     {
@@ -42,17 +53,29 @@ public partial class MainWindow : Window
         ["printer"] = "M7,9 V3 H17 V9 M7,17 H5 A2,2 0 0 1 3,15 V11 A2,2 0 0 1 5,9 H19 A2,2 0 0 1 21,11 V15 A2,2 0 0 1 19,17 H17 M7,14 H17 V21 H7 Z",
         ["folder"] = "M3,7 A2,2 0 0 1 5,5 H10 L12,7 H19 A2,2 0 0 1 21,9 V17 A2,2 0 0 1 19,19 H5 A2,2 0 0 1 3,17 Z",
         ["mail"] = "M5,5 H19 A2,2 0 0 1 21,7 V17 A2,2 0 0 1 19,19 H5 A2,2 0 0 1 3,17 V7 A2,2 0 0 1 5,5 Z M3,7 L12,13 L21,7",
+        ["table"] = "M4,5 H20 V19 H4 Z M4,10 H20 M4,14.5 H20 M9.5,5 V19",
+        ["slides"] = "M4,5 H20 V16 H4 Z M12,16 V20 M8,20 H16 M10,8.5 L14.5,10.5 L10,12.5 Z",
+        ["chat"] = "M4,5 H20 V16 H9 L4,20 Z",
     };
 
     private static readonly string[] Weekdays = { "Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba" };
     private static readonly string[] Months = { "yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr" };
 
+    private static readonly string SettingsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TimKiosk");
+    private static readonly string WallpaperFile = Path.Combine(SettingsDir, "wallpaper.dat");
+    private const long MaxWallpaperBytes = 20 * 1024 * 1024;
+
     private readonly PipeClient _pipe = new();
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly List<ChatMessage> _chat = new();
     private ShellState _state = new();
+    private TaskbarWindow? _dock;
     private bool _agentConnected;
     private bool _sessionEnding;
     private string _appsKey = "";
+    private string _logoHash = "";
+    private int _unread;
+    private bool _wallpaperLoaded;
     private CancellationTokenSource? _remoteCts;
     private RemoteIndicator? _remoteIndicator;
 
@@ -66,23 +89,21 @@ public partial class MainWindow : Window
             if (!connected) StopRemote(); // Agent yo'q bo'lsa, ekran uzatilmaydi.
             Render();
         });
-        Application.Current.SessionEnding += (_, _) => _sessionEnding = true;
+        Application.Current.SessionEnding += (_, _) =>
+        {
+            _sessionEnding = true;
+            _dock?.AllowClose();
+        };
         _clock.Tick += (_, _) => RenderClockAndNotice();
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
-        SizeChanged += (_, _) => UpdateTileWidth();
         Loaded += (_, _) =>
         {
-            UpdateTileWidth();
+            _dock = new TaskbarWindow(this);
+            _dock.Show();
             Render();
             _clock.Start();
             _pipe.Start();
         };
-    }
-
-    public double TileWidth
-    {
-        get => (double)GetValue(TileWidthProperty);
-        set => SetValue(TileWidthProperty, value);
     }
 
     // Kiosk oynasini Alt+F4 bilan yopib bo'lmaydi. Agent uni kerak bo'lganda o'zi to'xtatadi;
@@ -98,20 +119,46 @@ public partial class MainWindow : Window
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         StopRemote();
         _pipe.Stop();
+        _dock?.AllowClose();
         base.OnClosed(e);
     }
 
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (e.Category == UserPreferenceCategory.General) Dispatcher.InvokeAsync(() => Theme.Apply());
+        if (e.Category != UserPreferenceCategory.General) return;
+        Dispatcher.InvokeAsync(() =>
+        {
+            Theme.Apply();
+            RenderChat();
+        });
     }
 
-    private void UpdateTileWidth()
+    // ---------- Panel (TaskbarWindow) chaqiradigan amallar ----------
+
+    /// <summary>Dasturlar ro'yxatini (ish stolini) oldinga chiqaradi.</summary>
+    public void ShowDesktop()
     {
-        var available = Math.Min(ActualWidth - 64, 1040) + 16; // ItemsControl ning manfiy chetlari bilan.
-        if (available <= 0) return;
-        var columns = available >= 960 ? 3 : available >= 620 ? 2 : 1;
-        TileWidth = Math.Max(200, Math.Floor(available / columns) - 16);
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Maximized;
+        Activate();
+        ShellNative.Activate(new WindowInteropHelper(this).Handle);
+    }
+
+    public void OpenChat()
+    {
+        ShowDesktop();
+        ChatPanel.Visibility = Visibility.Visible;
+        _unread = 0;
+        Render();
+        ChatScroll.ScrollToEnd();
+        ChatInput.Focus();
+    }
+
+    public async void RequestHelp()
+    {
+        if (!await _pipe.SendAsync(new IpcEnvelope { Type = "help" }))
+        {
+            ShowMessage("So‘rov yuborilmadi", "Kiosk xizmati javob bermayapti. Administratorga boshqa yo‘l bilan murojaat qiling.");
+        }
     }
 
     // ---------- Agentdan kelgan xabarlar ----------
@@ -130,13 +177,16 @@ public partial class MainWindow : Window
                 OnPinResult(envelope.Ok == true, envelope.RetryAfterSec ?? 0);
                 break;
             case "activate" when envelope.Pids is { Count: > 0 }:
-                ActivateWindowOf(envelope.Pids);
+                ShellNative.ActivateProcessWindow(envelope.Pids);
                 break;
             case "remoteStart" when !string.IsNullOrEmpty(envelope.Url):
                 StartRemote(envelope.Url!, envelope.CertPin ?? "", envelope.Control == true);
                 break;
             case "remoteStop":
                 StopRemote();
+                break;
+            case "chat" when envelope.Chat is not null:
+                OnChat(envelope.Chat, envelope.Replace == true);
                 break;
         }
     }
@@ -176,22 +226,20 @@ public partial class MainWindow : Window
         _remoteIndicator = null;
     }
 
+    // ---------- Ko'rinish ----------
     private void Render()
     {
+        CompanyText.Text = _state.CompanyName.Length > 0 ? _state.CompanyName : "Kiosk";
         DeviceNameText.Text = _state.DeviceName.Length > 0 ? _state.DeviceName : Environment.MachineName;
+        RenderLogo();
 
-        // Holat rang bilan birga shakl (to'la yoki bo'sh doira) va matn orqali ham beriladi.
         var online = _agentConnected && _state.Connected;
-        ConnText.Text = !_agentConnected ? "Kiosk xizmati javob bermayapti"
+        var connection = !_agentConnected ? "Kiosk xizmati javob bermayapti"
             : !_state.Enrolled ? "Ro‘yxatdan o‘tmagan"
             : online ? "Serverga ulangan" : "Server bilan aloqa yo‘q";
-        var tone = online ? "GreenBrush" : "Label2Brush";
-        ConnText.SetResourceReference(TextBlock.ForegroundProperty, tone);
-        ConnDot.SetResourceReference(Shape.StrokeProperty, tone);
-        if (online) ConnDot.SetResourceReference(Shape.FillProperty, tone);
-        else ConnDot.Fill = Brushes.Transparent;
+        _dock?.SetStatus(online, connection, _unread, _agentConnected);
 
-        var key = string.Join("|", _state.Apps.Select(a => $"{a.Id}:{a.Name}:{a.Description}:{a.Icon}"));
+        var key = string.Join("|", _state.Apps.Select(a => $"{a.Id}:{a.Name}:{a.Description}:{a.Icon}:{a.ExePath}"));
         if (key != _appsKey)
         {
             _appsKey = key;
@@ -200,21 +248,23 @@ public partial class MainWindow : Window
                 Id = a.Id,
                 Name = a.Name,
                 Description = a.Description,
-                Icon = ParseIcon(a.Icon),
+                Image = ShellNative.IconOf(a.ExePath, 64),
+                Glyph = ParseIcon(a.Icon),
             }).ToList();
         }
         SubtitleText.Text = _state.Apps.Count == 0
-            ? "Hali dastur qo‘shilmagan. Administrator ruxsat bergach, dasturlar shu yerda ko‘rinadi."
-            : $"Bu kompyuterda {_state.Apps.Count} ta dasturdan foydalanish mumkin.";
+            ? "Bu kompyuterda ruxsat etilgan dastur topilmadi. Administrator ruxsat bergach yoki dastur o‘rnatilgach, shu yerda ko‘rinadi."
+            : "Dasturni ochish uchun ustiga bosing. Ochiq dasturlar pastdagi panelda turadi.";
 
         DeleteNote.Visibility = _state.DeleteMode.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         DeleteNoteText.Text = _state.DeleteMode == "recycle"
             ? $"Bu kompyuterda o‘chirilgan fayllar {_state.RecycleDays} kun saqlanadi. Adashib o‘chirsangiz, administratorga ayting: tiklab beradi."
             : "Bu kompyuterda himoyalangan papkalardagi fayllarni o‘chirib bo‘lmaydi. Kerak bo‘lsa, administratorga murojaat qiling.";
         AdminButton.Visibility = _state.HasExitPin ? Visibility.Visible : Visibility.Collapsed;
-        HelpButton.IsEnabled = _agentConnected;
         FooterText.Text = _state.Version.Length == 0 ? "Kiosk"
             : $"Kiosk {_state.Version}." + (_state.AutoUpdate ? " Yangilanishlar avtomatik o‘rnatiladi." : "");
+
+        RenderWallpaper();
         RenderClockAndNotice();
     }
 
@@ -225,11 +275,53 @@ public partial class MainWindow : Window
         return geometry;
     }
 
+    /// <summary>Logo katta bo'lgani uchun agent uni faqat o'zgarganda yuboradi; LogoHash mos bo'lsa, avvalgi rasm qoladi.</summary>
+    private void RenderLogo()
+    {
+        if (_state.LogoHash.Length == 0)
+        {
+            _logoHash = "";
+            LogoImage.Source = null;
+            LogoImage.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (_state.LogoHash == _logoHash || string.IsNullOrEmpty(_state.Logo)) return;
+        try
+        {
+            var comma = _state.Logo.IndexOf(',');
+            var bytes = Convert.FromBase64String(_state.Logo[(comma + 1)..]);
+            LogoImage.Source = LoadImage(bytes, decodeHeight: 144);
+            LogoImage.Visibility = Visibility.Visible;
+            _logoHash = _state.LogoHash;
+        }
+        catch (Exception ex) when (ex is FormatException or NotSupportedException or IOException or ArgumentException)
+        {
+            LogoImage.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private static BitmapImage LoadImage(byte[] bytes, int decodeHeight = 0, int decodeWidth = 0)
+    {
+        var image = new BitmapImage();
+        using var stream = new MemoryStream(bytes);
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        if (decodeHeight > 0) image.DecodePixelHeight = decodeHeight;
+        if (decodeWidth > 0) image.DecodePixelWidth = decodeWidth;
+        image.StreamSource = stream;
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
     private void RenderClockAndNotice()
     {
         var now = DateTime.Now;
-        TimeText.Text = now.ToString("HH:mm");
-        DateText.Text = $"{Weekdays[(int)now.DayOfWeek]}, {now.Day}-{Months[now.Month - 1]}";
+        var time = now.ToString("HH:mm");
+        var date = $"{Weekdays[(int)now.DayOfWeek]}, {now.Day}-{Months[now.Month - 1]}";
+        TimeText.Text = time;
+        DateText.Text = date;
+        _dock?.SetClock(time, date);
 
         string? title = null;
         var body = "";
@@ -260,6 +352,145 @@ public partial class MainWindow : Window
         NoticeButton.Visibility = showEnd ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    // ---------- Fon rasmi (faqat shu kompyuterda, shu foydalanuvchi uchun saqlanadi) ----------
+    private void RenderWallpaper()
+    {
+        var allowed = _state.AllowWallpaper;
+        WallpaperButton.Visibility = allowed ? Visibility.Visible : Visibility.Collapsed;
+        if (!allowed)
+        {
+            WallpaperImage.Source = null;
+            WallpaperImage.Visibility = Visibility.Collapsed;
+            WallpaperClearButton.Visibility = Visibility.Collapsed;
+            _wallpaperLoaded = false;
+            return;
+        }
+        if (_wallpaperLoaded) return;
+        _wallpaperLoaded = true;
+        var shown = false;
+        try
+        {
+            if (File.Exists(WallpaperFile))
+            {
+                WallpaperImage.Source = LoadImage(File.ReadAllBytes(WallpaperFile), decodeWidth: 2560);
+                shown = true;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            shown = false;
+        }
+        WallpaperImage.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        WallpaperClearButton.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnWallpaperClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Fon rasmini tanlang",
+            Filter = "Rasmlar (*.jpg;*.jpeg;*.png;*.bmp;*.webp)|*.jpg;*.jpeg;*.png;*.bmp;*.webp",
+            CheckFileExists = true,
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            var info = new FileInfo(dialog.FileName);
+            if (info.Length > MaxWallpaperBytes)
+            {
+                ShowMessage("Rasm juda katta", "20 MB dan kichik rasm tanlang.");
+                return;
+            }
+            var bytes = File.ReadAllBytes(dialog.FileName);
+            LoadImage(bytes, decodeWidth: 64); // Rasm ochilishini tekshirish: ochilmasa, saqlanmaydi.
+            Directory.CreateDirectory(SettingsDir);
+            File.WriteAllBytes(WallpaperFile, bytes);
+            _wallpaperLoaded = false;
+            RenderWallpaper();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            ShowMessage("Rasm qo‘yilmadi", "Bu faylni rasm sifatida ochib bo‘lmadi. Boshqa rasm tanlang.");
+        }
+    }
+
+    private void OnWallpaperClearClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (File.Exists(WallpaperFile)) File.Delete(WallpaperFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Fayl o'chmasa ham ekrandan olib tashlanadi; keyingi ochilishda qayta uriniladi.
+        }
+        WallpaperImage.Source = null;
+        WallpaperImage.Visibility = Visibility.Collapsed;
+        WallpaperClearButton.Visibility = Visibility.Collapsed;
+    }
+
+    // ---------- Suhbat ----------
+    private void OnChat(List<ChatMessage> messages, bool replace)
+    {
+        if (replace) _chat.Clear();
+        foreach (var message in messages)
+        {
+            if (_chat.Any(m => m.Id == message.Id)) continue;
+            _chat.Add(message);
+            if (!replace && message.From == "admin" && ChatPanel.Visibility != Visibility.Visible) _unread++;
+        }
+        if (_chat.Count > 100) _chat.RemoveRange(0, _chat.Count - 100);
+        RenderChat();
+        Render();
+    }
+
+    private void RenderChat()
+    {
+        var mineFill = (Brush)FindResource("AccentFillBrush");
+        var theirFill = (Brush)FindResource("FillBrush");
+        var label = (Brush)FindResource("LabelBrush");
+        ChatList.ItemsSource = _chat.Select(m =>
+        {
+            var mine = m.From != "admin";
+            var at = DateTime.TryParse(m.At, null, System.Globalization.DateTimeStyles.RoundtripKind, out var parsed) ? parsed.ToLocalTime().ToString("dd.MM HH:mm") : "";
+            return new ChatBubble
+            {
+                Text = m.Text,
+                Meta = (mine ? "Siz" : "Administrator") + (at.Length > 0 ? " · " + at : ""),
+                Alignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+                Fill = mine ? mineFill : theirFill,
+                Ink = mine ? Brushes.White : label,
+            };
+        }).ToList();
+        ChatEmpty.Visibility = _chat.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ChatScroll.ScrollToEnd();
+    }
+
+    private void OnChatCloseClick(object sender, RoutedEventArgs e) => ChatPanel.Visibility = Visibility.Collapsed;
+
+    private void OnChatKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) OnChatSendClick(sender, e);
+        else if (e.Key == Key.Escape) ChatPanel.Visibility = Visibility.Collapsed;
+    }
+
+    private async void OnChatSendClick(object sender, RoutedEventArgs e)
+    {
+        var text = ChatInput.Text.Trim();
+        if (text.Length == 0) return;
+        ChatSendButton.IsEnabled = false;
+        try
+        {
+            if (await _pipe.SendAsync(new IpcEnvelope { Type = "chat", Text = text })) ChatInput.Clear();
+            else ShowMessage("Xabar yuborilmadi", "Kiosk xizmati javob bermayapti. Birozdan so‘ng qayta urinib ko‘ring.");
+        }
+        finally
+        {
+            ChatSendButton.IsEnabled = true;
+            ChatInput.Focus();
+        }
+    }
+
     // ---------- Foydalanuvchi amallari ----------
     private async void OnAppClick(object sender, RoutedEventArgs e)
     {
@@ -270,22 +501,16 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnHelpClick(object sender, RoutedEventArgs e)
-    {
-        if (!await _pipe.SendAsync(new IpcEnvelope { Type = "help" }))
-        {
-            ShowMessage("So‘rov yuborilmadi", "Kiosk xizmati javob bermayapti. Administratorga boshqa yo‘l bilan murojaat qiling.");
-        }
-    }
-
     private async void OnEndMaintenanceClick(object sender, RoutedEventArgs e) =>
         await _pipe.SendAsync(new IpcEnvelope { Type = "endMaintenance" });
 
+    /// <summary>Xabar boshqa dastur ochiq turganda ham ko'rinishi kerak: ish stoli oldinga chiqadi.</summary>
     private void ShowMessage(string title, string text)
     {
         MessageTitle.Text = title;
         MessageText.Text = text;
         MessageOverlay.Visibility = Visibility.Visible;
+        if (IsLoaded) ShowDesktop();
         MessageCloseButton.Focus();
     }
 
@@ -360,47 +585,4 @@ public partial class MainWindow : Window
         PinError.Text = text;
         PinError.Visibility = Visibility.Visible;
     }
-
-    // ---------- Ishlab turgan dasturni oldinga chiqarish ----------
-    private static void ActivateWindowOf(List<int> pids)
-    {
-        var target = IntPtr.Zero;
-        EnumWindows((hwnd, _) =>
-        {
-            if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GwOwner) != IntPtr.Zero) return true;
-            GetWindowThreadProcessId(hwnd, out var pid);
-            if (!pids.Contains((int)pid)) return true;
-            target = hwnd;
-            return false;
-        }, IntPtr.Zero);
-        if (target == IntPtr.Zero) return;
-        if (IsIconic(target)) ShowWindow(target, SwRestore);
-        SetForegroundWindow(target);
-    }
-
-    private const uint GwOwner = 4;
-    private const int SwRestore = 9;
-
-    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
-
-    [DllImport("user32.dll")]
-    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
-
-    [DllImport("user32.dll")]
-    private static extern bool IsWindowVisible(IntPtr hwnd);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
-
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
-
-    [DllImport("user32.dll")]
-    private static extern bool IsIconic(IntPtr hwnd);
-
-    [DllImport("user32.dll")]
-    private static extern bool ShowWindow(IntPtr hwnd, int command);
-
-    [DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr hwnd);
 }

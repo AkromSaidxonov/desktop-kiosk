@@ -5,29 +5,68 @@
         WindowStyle="None" ResizeMode="NoResize" WindowState="Maximized" ShowInTaskbar="False"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource LabelBrush}"
         FontFamily="Segoe UI" FontSize="15" UseLayoutRounding="True">
+    <Window.Resources>
+        <!-- Dastur plitkasi: katta belgi va ostida nomi -->
+        <Style x:Key="AppTileButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource LabelBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Width" Value="148" />
+            <Setter Property="Margin" Value="6" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="18" Padding="10,16"
+                                BorderThickness="3" BorderBrush="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Top" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource FillBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#007AFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.7" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Grid>
-        <DockPanel>
-            <!-- Yuqori qator: kompyuter nomi, server bilan aloqa, sana va vaqt -->
-            <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,0,0,1" Padding="32,16">
+        <!-- Fon: xodim tanlagan rasm (bo'lsa). Matnlar doim alohida kartalar ustida turadi, shuning uchun o'qilishi rasmga bog'liq emas. -->
+        <Image x:Name="WallpaperImage" Stretch="UniformToFill" Visibility="Collapsed" />
+
+        <!-- Pastdan 52 birlik joy panel (TaskbarWindow) uchun qoldirilgan -->
+        <DockPanel Margin="0,0,0,52">
+            <!-- Yuqori karta: logo, kompaniya, kompyuter nomi, soat -->
+            <Border DockPanel.Dock="Top" Background="{DynamicResource CellBrush}" CornerRadius="20" Padding="24,16" Margin="24,24,24,0">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock x:Name="DateText" FontSize="13" Foreground="{DynamicResource Label2Brush}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                        <TextBlock x:Name="TimeText" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                        <TextBlock x:Name="TimeText" FontSize="34" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                        <TextBlock x:Name="DateText" FontSize="13" Foreground="{DynamicResource Label2Brush}" HorizontalAlignment="Right" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock x:Name="DeviceNameText" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Ellipse x:Name="ConnDot" Width="10" Height="10" StrokeThickness="2" Margin="16,0,7,0" VerticalAlignment="Center" />
-                        <TextBlock x:Name="ConnText" FontSize="13" VerticalAlignment="Center" />
+                        <Image x:Name="LogoImage" Height="48" MaxWidth="180" Stretch="Uniform" Margin="0,0,16,0" Visibility="Collapsed" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="CompanyText" FontSize="24" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="DeviceNameText" FontSize="13" Foreground="{DynamicResource Label2Brush}" />
+                        </StackPanel>
                     </StackPanel>
                 </DockPanel>
             </Border>
 
-            <!-- Pastki qator: versiya va yordamchi tugmalar -->
-            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource SepBrush}" BorderThickness="0,1,0,0" Padding="32,16">
+            <!-- Pastki qator: versiya, fon rasmi, administrator kirishi -->
+            <Border DockPanel.Dock="Bottom" Background="{DynamicResource CellBrush}" CornerRadius="16" Padding="16,8" Margin="24,0,24,12">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Button x:Name="AdminButton" Style="{StaticResource PlainButton}" Content="Administrator Kirishi" Click="OnAdminClick" Margin="0,0,8,0" Visibility="Collapsed" />
-                        <Button x:Name="HelpButton" Style="{StaticResource TintedButton}" Content="Yordam So‘rash" Click="OnHelpClick" />
+                        <Button x:Name="WallpaperButton" Style="{StaticResource PlainButton}" Content="Fon Rasmi…" Click="OnWallpaperClick" Visibility="Collapsed" />
+                        <Button x:Name="WallpaperClearButton" Style="{StaticResource PlainButton}" Content="Fonni Olib Tashlash" Click="OnWallpaperClearClick" Visibility="Collapsed" />
+                        <Button x:Name="AdminButton" Style="{StaticResource PlainButton}" Content="Administrator Kirishi" Click="OnAdminClick" Visibility="Collapsed" />
                     </StackPanel>
                     <TextBlock x:Name="FooterText" FontSize="13" Foreground="{DynamicResource Label2Brush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                 </DockPanel>
@@ -35,8 +74,8 @@
 
             <!-- Asosiy qism -->
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                <StackPanel x:Name="ContentPanel" MaxWidth="1040" Margin="32,40,32,40">
-                    <Border x:Name="NoticeBanner" Background="{DynamicResource NoticeBrush}" CornerRadius="14" Padding="18,14" Margin="0,0,0,24" Visibility="Collapsed">
+                <StackPanel MaxWidth="1100" Margin="24,20,24,20">
+                    <Border x:Name="NoticeBanner" Background="{DynamicResource NoticeBrush}" CornerRadius="16" Padding="18,14" Margin="0,0,0,16" Visibility="Collapsed">
                         <DockPanel>
                             <Button x:Name="NoticeButton" DockPanel.Dock="Right" Style="{StaticResource PillButton}" Content="Tugatish" Click="OnEndMaintenanceClick" Margin="12,0,0,0" Visibility="Collapsed" />
                             <Viewbox DockPanel.Dock="Left" Width="24" Height="24" Margin="0,0,14,0" VerticalAlignment="Center">
@@ -52,52 +91,87 @@
                         </DockPanel>
                     </Border>
 
-                    <TextBlock Text="Dasturlar" FontSize="34" FontWeight="Bold" />
-                    <TextBlock x:Name="SubtitleText" Foreground="{DynamicResource Label2Brush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <Border Background="{DynamicResource CellBrush}" CornerRadius="24" Padding="24">
+                        <StackPanel>
+                            <TextBlock Text="Dasturlar" FontSize="22" FontWeight="Bold" />
+                            <TextBlock x:Name="SubtitleText" FontSize="13" Foreground="{DynamicResource Label2Brush}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                            <ItemsControl x:Name="AppsList" Margin="-6,12,-6,0" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource AppTileButton}" Click="OnAppClick" Tag="{Binding Id}"
+                                                AutomationProperties.Name="{Binding Name}">
+                                            <StackPanel>
+                                                <Grid Width="64" Height="64" HorizontalAlignment="Center">
+                                                    <Image Source="{Binding Image}" Width="56" Height="56" Visibility="{Binding ImageVisibility}" />
+                                                    <Border CornerRadius="16" Background="{DynamicResource TintBrush}" Visibility="{Binding GlyphVisibility}">
+                                                        <Viewbox Width="32" Height="32">
+                                                            <Canvas Width="24" Height="24">
+                                                                <Path Data="{Binding Glyph}" Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="1.8"
+                                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                                            </Canvas>
+                                                        </Viewbox>
+                                                    </Border>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Margin="0,10,0,0"
+                                                           TextAlignment="Center" TextWrapping="Wrap" MaxHeight="40" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
 
-                    <ItemsControl x:Name="AppsList" Margin="-8,16,-8,0" Focusable="False">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource TileButton}" Margin="8" Click="OnAppClick" Tag="{Binding Id}"
-                                        AutomationProperties.Name="{Binding Name}"
-                                        Width="{Binding TileWidth, RelativeSource={RelativeSource AncestorType=Window}}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Border Width="56" Height="56" CornerRadius="14" Background="{DynamicResource TintBrush}">
-                                            <Viewbox Width="28" Height="28">
-                                                <Canvas Width="24" Height="24">
-                                                    <Path Data="{Binding Icon}" Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="1.8"
-                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
-                                                </Canvas>
-                                            </Viewbox>
-                                        </Border>
-                                        <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Description}" FontSize="13" Foreground="{DynamicResource Label2Brush}"
-                                                       Visibility="{Binding DescriptionVisibility}" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <StackPanel x:Name="DeleteNote" Orientation="Horizontal" Margin="0,24,0,0" Visibility="Collapsed">
-                        <Viewbox Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center">
-                            <Canvas Width="24" Height="24">
-                                <Path Data="M7,11 H17 A2,2 0 0 1 19,13 V19 A2,2 0 0 1 17,21 H7 A2,2 0 0 1 5,19 V13 A2,2 0 0 1 7,11 Z M8,11 V8 A4,4 0 0 1 16,8 V11"
-                                      Stroke="{DynamicResource Label2Brush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
-                            </Canvas>
-                        </Viewbox>
-                        <TextBlock x:Name="DeleteNoteText" FontSize="13" Foreground="{DynamicResource Label2Brush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                    </StackPanel>
+                            <StackPanel x:Name="DeleteNote" Orientation="Horizontal" Margin="0,16,0,0" Visibility="Collapsed">
+                                <Viewbox Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M7,11 H17 A2,2 0 0 1 19,13 V19 A2,2 0 0 1 17,21 H7 A2,2 0 0 1 5,19 V13 A2,2 0 0 1 7,11 Z M8,11 V8 A4,4 0 0 1 16,8 V11"
+                                              Stroke="{DynamicResource Label2Brush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock x:Name="DeleteNoteText" FontSize="13" Foreground="{DynamicResource Label2Brush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>
+
+        <!-- Administrator bilan suhbat (o'ng tomonda ochiladi) -->
+        <Border x:Name="ChatPanel" Background="{DynamicResource CellBrush}" BorderBrush="{DynamicResource SepBrush}" BorderThickness="1"
+                CornerRadius="20" Width="400" Margin="0,24,24,64" HorizontalAlignment="Right" Visibility="Collapsed">
+            <DockPanel Margin="16">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource PlainButton}" Content="Yopish" Click="OnChatCloseClick" />
+                    <TextBlock Text="Administrator bilan suhbat" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+                <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                    <Button x:Name="ChatSendButton" DockPanel.Dock="Right" Style="{StaticResource ProminentButton}" Content="Yuborish" Click="OnChatSendClick" Margin="8,0,0,0" />
+                    <TextBox x:Name="ChatInput" MaxLength="1000" FontSize="15" Padding="10,8" VerticalContentAlignment="Center"
+                             AutomationProperties.Name="Xabar" KeyDown="OnChatKeyDown" />
+                </DockPanel>
+                <TextBlock x:Name="ChatEmpty" DockPanel.Dock="Top" FontSize="13" Foreground="{DynamicResource Label2Brush}" TextWrapping="Wrap"
+                           Text="Hali xabar yo‘q. Savolingizni yozing: administrator shu yerda javob beradi." />
+                <ScrollViewer x:Name="ChatScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <ItemsControl x:Name="ChatList" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border CornerRadius="14" Padding="12,8" Margin="0,4" MaxWidth="290"
+                                        HorizontalAlignment="{Binding Alignment}" Background="{Binding Fill}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{Binding Ink}" />
+                                        <TextBlock Text="{Binding Meta}" FontSize="11" Foreground="{Binding Ink}" Opacity="0.85" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
 
         <!-- Xabar oynasi -->
         <Border x:Name="MessageOverlay" Background="#66000000" Visibility="Collapsed">

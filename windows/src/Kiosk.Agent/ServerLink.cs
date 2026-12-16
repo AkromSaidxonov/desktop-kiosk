@@ -61,18 +61,22 @@ public sealed class ServerLink : BackgroundService
     private readonly AgentOptions _options;
     private readonly AgentState _state;
     private readonly CommandRunner _runner;
+    private readonly FileService _files;
     private readonly ILogger<ServerLink> _log;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly SemaphoreSlim _heartbeatSignal = new(0, 1);
     private readonly string _os = DescribeOs();
     private ClientWebSocket? _socket;
 
-    public ServerLink(AgentOptions options, AgentState state, CommandRunner runner, ILogger<ServerLink> log)
+    public ServerLink(AgentOptions options, AgentState state, CommandRunner runner, FileService files, ILogger<ServerLink> log)
     {
         _options = options;
         _state = state;
         _runner = runner;
+        _files = files;
         _log = log;
+        _state.ChatOutgoing += text => _ = SendAsync(new { type = "chat", text }, CancellationToken.None);
+        _state.InstalledAppsChanged += () => _ = SendAppsAsync(CancellationToken.None);
         _state.HelpRequested += () => _ = SendAsync(new { type = "helpRequest" }, CancellationToken.None);
         _state.RecycleChanged += () => _ = SendRecycleReportAsync(CancellationToken.None);
         _state.Changed += () =>
@@ -203,6 +207,7 @@ public sealed class ServerLink : BackgroundService
         {
             await SendAsync(new { type = "hello", agentVersion = AgentOptions.Version, hostname = Environment.MachineName, os = _os }, ct);
             await SendRecycleReportAsync(ct);
+            await SendAppsAsync(ct);
             heartbeat = HeartbeatLoopAsync(linked.Token);
             await ReceiveLoopAsync(socket, ct);
         }
@@ -308,6 +313,35 @@ public sealed class ServerLink : BackgroundService
             case "remoteStop":
                 _state.RaiseRemoteStop(root.GetProperty("sessionId").GetString() ?? "");
                 break;
+            case "chat":
+            {
+                var messages = Json.Deserialize<List<ChatMessage>>(root.GetProperty("messages").GetRawText()) ?? new List<ChatMessage>();
+                var replace = root.TryGetProperty("replace", out var r) && r.ValueKind == JsonValueKind.True;
+                _state.AddChat(messages, replace);
+                break;
+            }
+            case "fsList":
+            {
+                var reqId = root.GetProperty("reqId").GetString() ?? "";
+                var path = root.GetProperty("path").GetString() ?? "";
+                _ = Task.Run(async () =>
+                {
+                    var result = _files.List(path);
+                    await SendAsync(new { type = "fsResult", reqId, ok = result.Ok, message = result.Message, path = result.Path, truncated = result.Truncated, entries = result.Entries }, ct);
+                }, ct);
+                break;
+            }
+            case "fsSend":
+            {
+                var reqId = root.GetProperty("reqId").GetString() ?? "";
+                var path = root.GetProperty("path").GetString() ?? "";
+                _ = Task.Run(async () =>
+                {
+                    var failure = await _files.SendAsync(reqId, path, ct);
+                    if (failure is not null) await SendAsync(new { type = "fsResult", reqId, ok = false, message = failure }, ct);
+                }, ct);
+                break;
+            }
         }
     }
 
@@ -341,6 +375,12 @@ public sealed class ServerLink : BackgroundService
         }) ?? false;
         if (started) _log.LogInformation("Masofaviy ekran sessiyasi boshlandi ({Mode})", wantControl && access == "control" ? "boshqaruv" : "faqat ko'rish");
         return started ? null : "Kiosk oynasi ishlamayapti.";
+    }
+
+    private async Task SendAppsAsync(CancellationToken ct)
+    {
+        var apps = _state.InstalledApps;
+        if (apps.Count > 0) await SendAsync(new { type = "apps", apps }, ct);
     }
 
     private async Task SendRecycleReportAsync(CancellationToken ct)

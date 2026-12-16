@@ -1,202 +1,229 @@
 using System.Diagnostics;
-using System.IO.Compression;
+using System.IO;
 using System.Reflection;
-using System.Text.RegularExpressions;
 
 namespace Kiosk.Setup;
 
 /// <summary>
-/// Bitta fayldan iborat o'rnatuvchi. Ichida o'rnatish paketi (dastur fayllari, install.ps1, uninstall.ps1) bor:
-/// savollarni so'raydi, paketni vaqtinchalik papkaga ochadi va install.ps1 ni ishga tushiradi.
-/// Barcha o'rnatish mantiqi install.ps1 da qoladi, bu dastur faqat qulay qobiq.
-///
-/// Parametrlar (ixtiyoriy, berilmasa so'raladi):
-///   /server=https://kiosk.example.uz  /key=KALIT  /pubkey=release-public.pem  /user=kiosk  /allowunsigned
-///   /uninstall [/keepdata]
+/// TIM Kiosk o'rnatuvchisi: bitta oyna. Server manzili, kalit va kiosk hisobi paroli shu oynada kiritiladi.
+/// Qiymatlarni oldindan to'ldirish mumkin:  /server=http://...  /key=KALIT  /pubkey=release-public.pem  /user=kiosk
+/// Olib tashlash:  /uninstall [/keepdata]
 /// </summary>
 internal static class Program
 {
-    private const string PayloadName = "payload.zip";
-
+    [STAThread]
     private static int Main(string[] args)
     {
-        int code;
+        Application.SetHighDpiMode(HighDpiMode.SystemAware);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        var options = new Installer.Options(args);
+        using var form = new SetupForm(options);
+        Application.Run(form);
+        return form.Succeeded ? 0 : 1;
+    }
+}
+
+internal sealed class SetupForm : Form
+{
+    private readonly bool _uninstall;
+    private readonly bool _keepData;
+    private readonly TextBox _server = new();
+    private readonly TextBox _key = new();
+    private readonly TextBox _user = new() { Text = "kiosk" };
+    private readonly TextBox _password = new() { UseSystemPasswordChar = true };
+    private readonly TextBox _publicKey = new();
+    private readonly CheckBox _autoLogon = new() { Text = "Kompyuter yonganda kiosk hisobiga avtomatik kirilsin", Checked = true, AutoSize = true };
+    private readonly TextBox _log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Consolas", 9f) };
+    private readonly Label _status = new() { AutoSize = true, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Button _run = new() { AutoSize = true, Padding = new Padding(14, 4, 14, 4) };
+    private readonly Button _close = new() { Text = "Yopish", AutoSize = true, Padding = new Padding(14, 4, 14, 4) };
+    private bool _busy;
+
+    public bool Succeeded { get; private set; }
+
+    public SetupForm(Installer.Options options)
+    {
+        _uninstall = options.Has("uninstall");
+        _keepData = options.Has("keepdata");
+        var version = (typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "").Split('+')[0];
+
+        Text = _uninstall ? "TIM Kiosk: olib tashlash" : $"TIM Kiosk o'rnatuvchisi {version}";
+        Font = new Font("Segoe UI", 10f);
+        StartPosition = FormStartPosition.CenterScreen;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        ClientSize = new Size(640, _uninstall ? 380 : 620);
+        Padding = new Padding(16);
+
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = false };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        Controls.Add(layout);
+
+        void Wide(Control control, int height = 0)
+        {
+            var row = layout.RowCount++;
+            layout.RowStyles.Add(height > 0 ? new RowStyle(SizeType.Absolute, height) : new RowStyle(SizeType.AutoSize));
+            layout.Controls.Add(control, 0, row);
+            layout.SetColumnSpan(control, 2);
+        }
+        void Field(string label, Control control, string hint = "")
+        {
+            var row = layout.RowCount++;
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.Controls.Add(new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 8, 12, 0) }, 0, row);
+            control.Dock = DockStyle.Fill;
+            control.Margin = new Padding(0, 4, 0, 0);
+            layout.Controls.Add(control, 1, row);
+            if (hint.Length == 0) return;
+            var hintRow = layout.RowCount++;
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.Controls.Add(new Label { Text = hint, AutoSize = true, ForeColor = SystemColors.GrayText, Font = new Font("Segoe UI", 8.5f), Margin = new Padding(0, 2, 0, 6), MaximumSize = new Size(440, 0) }, 1, hintRow);
+        }
+
+        if (_uninstall)
+        {
+            Wide(new Label
+            {
+                Text = "TIM Kiosk bu kompyuterdan olib tashlanadi: xizmat to'xtatiladi, kiosk hisobidagi cheklovlar va avtomatik kirish bekor qilinadi.",
+                AutoSize = true, MaximumSize = new Size(600, 0), Margin = new Padding(0, 0, 0, 12),
+            });
+            _run.Text = "Olib Tashlash";
+        }
+        else
+        {
+            Wide(new Label
+            {
+                Text = "Server manzili va kalitni admin paneldagi «Kompyuter Qo'shish» oynasidan oling. Cheklovlar faqat kiosk hisobiga qo'llanadi; administrator hisobi o'zgarmaydi.",
+                AutoSize = true, MaximumSize = new Size(600, 0), Margin = new Padding(0, 0, 0, 8),
+            });
+            _server.Text = options.Get("server");
+            _key.Text = options.Get("key");
+            if (options.Get("user").Length > 0) _user.Text = options.Get("user");
+            var beside = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "release-public.pem");
+            _publicKey.Text = options.Get("pubkey").Length > 0 ? Path.GetFullPath(options.Get("pubkey")) : File.Exists(beside) ? beside : "";
+
+            Field("Server manzili", _server, "Masalan: http://192.168.10.138:5050");
+            Field("O'rnatish kaliti", _key, "Qayta o'rnatishda bo'sh qoldirsa bo'ladi.");
+            Field("Kiosk hisobi", _user);
+            Field("Hisob paroli", _password, "Windows dagi kiosk hisobi uchun. Hisob bo'lmasa yaratiladi, bo'lsa paroli shunga o'zgartiriladi.");
+
+            var keyRow = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0) };
+            keyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            keyRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _publicKey.Dock = DockStyle.Fill;
+            var browse = new Button { Text = "Tanlash...", AutoSize = true, Margin = new Padding(6, 0, 0, 0) };
+            browse.Click += (_, _) =>
+            {
+                using var dialog = new OpenFileDialog { Title = "release-public.pem faylini tanlang", Filter = "Ochiq kalit (*.pem)|*.pem|Barcha fayllar|*.*" };
+                if (dialog.ShowDialog(this) == DialogResult.OK) _publicKey.Text = dialog.FileName;
+            };
+            keyRow.Controls.Add(_publicKey, 0, 0);
+            keyRow.Controls.Add(browse, 1, 0);
+            Field("Imzo kaliti", keyRow, "Ixtiyoriy (release-public.pem). Berilmasa, avtomatik yangilanish ishlamaydi.");
+
+            _autoLogon.Margin = new Padding(0, 6, 0, 6);
+            Wide(_autoLogon);
+            _run.Text = "O'rnatish";
+        }
+
+        Wide(_log, _uninstall ? 200 : 190);
+
+        var buttons = new TableLayoutPanel { ColumnCount = 3, Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, 10, 0, 0) };
+        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        buttons.Controls.Add(_status, 0, 0);
+        buttons.Controls.Add(_close, 1, 0);
+        buttons.Controls.Add(_run, 2, 0);
+        Wide(buttons);
+
+        AcceptButton = _run;
+        _close.Click += (_, _) => Close();
+        _run.Click += async (_, _) => await RunAsync();
+        FormClosing += (_, e) =>
+        {
+            if (_busy) e.Cancel = true; // O'rnatish yarim yo'lda uzilmasligi kerak.
+        };
+        if (!Installer.HasPayload)
+        {
+            _run.Enabled = false;
+            _status.Text = "Bu faylda o'rnatish paketi yo'q. O'rnatuvchini build.cmd orqali yig'ing.";
+        }
+    }
+
+    private void Log(string line)
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired)
+        {
+            BeginInvoke(new Action<string>(Log), line);
+            return;
+        }
+        _log.AppendText(line + Environment.NewLine);
+    }
+
+    private async Task RunAsync()
+    {
+        if (_busy) return;
+        var request = new InstallRequest
+        {
+            ServerUrl = _server.Text.Trim(),
+            EnrollmentKey = _key.Text.Trim(),
+            KioskUser = _user.Text.Trim(),
+            Password = _password.Text,
+            PublicKeyFile = _publicKey.Text.Trim().Trim('"'),
+            AutoLogon = _autoLogon.Checked,
+        };
+        if (!_uninstall)
+        {
+            var problem = request.Validate();
+            if (problem is not null)
+            {
+                MessageBox.Show(this, problem, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+        else if (MessageBox.Show(this, "TIM Kiosk olib tashlansinmi?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        _busy = true;
+        _run.Enabled = false;
+        _close.Enabled = false;
+        _log.Clear();
+        _status.Text = _uninstall ? "Olib tashlanmoqda..." : "O'rnatilmoqda...";
+        var code = 1;
         try
         {
-            code = Run(new Options(args));
+            code = _uninstall ? await Installer.UninstallAsync(_keepData, Log) : await Installer.InstallAsync(request, Log);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception)
         {
-            Console.Error.WriteLine();
-            Console.Error.WriteLine("[XATO] " + ex.Message);
-            code = 1;
+            Log("[XATO] " + ex.Message);
         }
-        Console.WriteLine();
-        Console.Write("Yopish uchun Enter ni bosing...");
-        Console.ReadLine();
-        return code;
-    }
-
-    private static int Run(Options options)
-    {
-        var version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
-        Console.WriteLine($"TIM Kiosk o'rnatuvchisi {version}");
-        Console.WriteLine(new string('-', 40));
-
-        using var payload = typeof(Program).Assembly.GetManifestResourceStream(PayloadName);
-        if (payload is null)
+        _busy = false;
+        _close.Enabled = true;
+        _run.Enabled = true;
+        Succeeded = code == 0;
+        if (!Succeeded)
         {
-            Console.Error.WriteLine("[XATO] Bu faylda o'rnatish paketi yo'q. O'rnatuvchini build.cmd (yoki scripts\\publish.ps1) orqali yig'ing.");
-            return 1;
+            _status.Text = "Xato chiqdi. Yuqoridagi matnni o'qing.";
+            return;
         }
+        _status.Text = _uninstall ? "Olib tashlandi." : "O'rnatildi.";
+        _run.Enabled = false;
+        if (_uninstall) return;
 
-        var psArgs = options.Has("uninstall") ? AskUninstall(options) : AskInstall(options);
-        if (psArgs is null)
+        var restart = request.AutoLogon
+            ? MessageBox.Show(this, "O'rnatildi. Kompyuter hozir qayta yuklansinmi?\n\nQayta yuklangach, kiosk hisobiga o'zi kiradi va kiosk oynasi ochiladi. Ochiq ishlaringizni avval saqlang.", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question)
+            : DialogResult.No;
+        if (restart == DialogResult.Yes)
         {
-            Console.WriteLine("Bekor qilindi.");
-            return 1;
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/r /t 5") { UseShellExecute = false, CreateNoWindow = true });
+            Close();
         }
-
-        var workDir = Path.Combine(Path.GetTempPath(), "TimKioskSetup-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            Console.WriteLine();
-            Console.WriteLine("Fayllar ochilmoqda...");
-            Directory.CreateDirectory(workDir);
-            using (var zip = new ZipArchive(payload, ZipArchiveMode.Read))
-            {
-                zip.ExtractToDirectory(workDir);
-            }
-
-            var script = Path.Combine(workDir, psArgs[0]);
-            if (!File.Exists(script)) throw new InvalidDataException($"Paketda {psArgs[0]} topilmadi.");
-
-            var start = new ProcessStartInfo(PowerShellPath()) { UseShellExecute = false, WorkingDirectory = workDir };
-            foreach (var arg in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script }) start.ArgumentList.Add(arg);
-            foreach (var arg in psArgs.Skip(1)) start.ArgumentList.Add(arg);
-
-            Console.WriteLine();
-            using var process = Process.Start(start) ?? throw new IOException("PowerShell ishga tushmadi.");
-            process.WaitForExit();
-
-            Console.WriteLine();
-            if (process.ExitCode == 0) Console.WriteLine("[TAYYOR]");
-            else Console.Error.WriteLine($"[XATO] Skript xato bilan tugadi (kod {process.ExitCode}). Yuqoridagi xabarni o'qing.");
-            return process.ExitCode == 0 ? 0 : 1;
-        }
-        finally
-        {
-            try
-            {
-                if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Console.Error.WriteLine($"Vaqtinchalik papka o'chirilmadi: {workDir}");
-            }
-        }
-    }
-
-    /// <summary>install.ps1 uchun parametrlar ro'yxati (birinchi element skript nomi); bekor qilinsa null.</summary>
-    private static List<string>? AskInstall(Options options)
-    {
-        var server = options.Get("server");
-        if (server is not null && !IsServerUrl(server)) throw new ArgumentException("/server manzili http:// yoki https:// bilan boshlanishi kerak.");
-        while (server is null)
-        {
-            Console.Write("Server manzili (masalan https://kiosk.example.uz): ");
-            var typed = (Console.ReadLine() ?? "").Trim();
-            if (IsServerUrl(typed)) server = typed;
-            else Console.WriteLine("  Manzil http:// yoki https:// bilan boshlanishi va bo'sh joysiz bo'lishi kerak.");
-        }
-
-        var key = options.Get("key");
-        if (key is null)
-        {
-            Console.WriteLine("Ro'yxatga olish kaliti: admin panel -> Kompyuterlar -> \"Kompyuter Qo'shish\".");
-            Console.Write("Kalit (qayta o'rnatishda bo'sh qoldirsa bo'ladi): ");
-            key = (Console.ReadLine() ?? "").Trim();
-        }
-        if (Regex.IsMatch(key, "[\\s\"'`]")) throw new ArgumentException("Kalitda bo'sh joy yoki qo'shtirnoq bo'lmasligi kerak.");
-
-        var publicKey = options.Get("pubkey");
-        var allowUnsigned = options.Has("allowunsigned");
-        if (publicKey is null && !allowUnsigned)
-        {
-            var besideExe = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "release-public.pem");
-            if (File.Exists(besideExe)) publicKey = besideExe;
-            else
-            {
-                Console.WriteLine("Yangilanish imzo kaliti (release-public.pem) o'rnatuvchi yonida topilmadi.");
-                Console.Write("Fayl yo'li (bo'sh qoldirilsa, avtomatik yangilanish ishlamaydi): ");
-                var typed = (Console.ReadLine() ?? "").Trim().Trim('"');
-                if (typed.Length > 0) publicKey = typed;
-            }
-        }
-        if (publicKey is not null)
-        {
-            publicKey = Path.GetFullPath(publicKey);
-            if (!File.Exists(publicKey)) throw new ArgumentException($"Imzo kaliti fayli topilmadi: {publicKey}");
-        }
-
-        var user = options.Get("user");
-        if (user is not null && !Regex.IsMatch(user, "^[A-Za-z0-9._-]{1,20}$")) throw new ArgumentException("/user: faqat lotin harflari, raqam, nuqta, chiziqcha (20 belgigacha).");
-
-        Console.WriteLine();
-        Console.WriteLine("O'rnatiladi:");
-        Console.WriteLine($"  Server:        {server}");
-        Console.WriteLine($"  Kalit:         {(key.Length > 0 ? "berildi" : "berilmadi")}");
-        Console.WriteLine($"  Imzo kaliti:   {publicKey ?? (allowUnsigned ? "imzosiz yangilanishga ruxsat" : "yo'q (avtomatik yangilanish ishlamaydi)")}");
-        Console.WriteLine($"  Kiosk hisobi:  {user ?? "kiosk"}");
-        Console.WriteLine("Cheklovlar faqat kiosk hisobiga qo'llanadi; administrator hisobi o'zgarmaydi.");
-        if (!Confirm("Davom etilsinmi?")) return null;
-
-        var result = new List<string> { "install.ps1", "-ServerUrl", server };
-        if (key.Length > 0) result.AddRange(new[] { "-EnrollmentKey", key });
-        if (publicKey is not null) result.AddRange(new[] { "-UpdatePublicKeyFile", publicKey });
-        if (user is not null) result.AddRange(new[] { "-KioskUser", user });
-        if (allowUnsigned) result.Add("-AllowUnsignedUpdates");
-        return result;
-    }
-
-    private static List<string>? AskUninstall(Options options)
-    {
-        Console.WriteLine("TIM Kiosk bu kompyuterdan olib tashlanadi, kiosk hisobidagi cheklovlar qaytariladi.");
-        if (!Confirm("Davom etilsinmi?")) return null;
-        var result = new List<string> { "uninstall.ps1" };
-        if (options.Has("keepdata")) result.Add("-KeepData");
-        return result;
-    }
-
-    private static bool Confirm(string question)
-    {
-        Console.Write($"{question} [H/y] (H = ha, y = yo'q): ");
-        var answer = (Console.ReadLine() ?? "").Trim();
-        return answer.Length == 0 || answer.StartsWith("h", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsServerUrl(string value) => Regex.IsMatch(value, "^https?://[^\\s\"'`]+$");
-
-    private static string PowerShellPath() => Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-
-    /// <summary>"/nom" va "/nom=qiymat" ko'rinishidagi parametrlar ("--nom" ham bo'ladi).</summary>
-    private sealed class Options
-    {
-        private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
-
-        public Options(string[] args)
-        {
-            foreach (var arg in args)
-            {
-                var text = arg.TrimStart('/', '-');
-                var split = text.IndexOf('=');
-                if (split < 0) _values[text] = "";
-                else _values[text[..split]] = text[(split + 1)..].Trim();
-            }
-        }
-
-        public bool Has(string name) => _values.ContainsKey(name);
-
-        public string? Get(string name) => _values.TryGetValue(name, out var value) && value.Length > 0 ? value : null;
     }
 }

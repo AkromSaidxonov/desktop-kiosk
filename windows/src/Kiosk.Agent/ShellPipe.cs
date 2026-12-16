@@ -26,7 +26,8 @@ public sealed class ShellPipe : BackgroundService
         _options = options;
         _state = state;
         _log = log;
-        _state.Changed += () => Broadcast(new IpcEnvelope { Type = "state", State = _state.ToShellState() });
+        _state.Changed += BroadcastState;
+        _state.ChatReceived += (messages, replace) => Broadcast(new IpcEnvelope { Type = "chat", Chat = replace ? _state.ChatHistory : messages, Replace = replace });
         _state.MessageForShell += text => Broadcast(new IpcEnvelope { Type = "message", Text = text });
         // Ekranni faqat foydalanuvchi sessiyasidagi oyna tasvirga ola oladi (agent 0-sessiyada ishlaydi).
         _state.RemoteStartHandler = envelope =>
@@ -96,7 +97,8 @@ public sealed class ShellPipe : BackgroundService
                 return;
             }
             lock (_clients) _clients.Add(client);
-            await client.SendAsync(new IpcEnvelope { Type = "state", State = _state.ToShellState() }, ct);
+            await client.SendStateAsync(_state.ToShellState(), ct);
+            await client.SendAsync(new IpcEnvelope { Type = "chat", Chat = _state.ChatHistory, Replace = true }, ct);
 
             using var reader = new StreamReader(pipe, Encoding.UTF8, false, 4096, leaveOpen: true);
             while (!ct.IsCancellationRequested)
@@ -154,6 +156,15 @@ public sealed class ShellPipe : BackgroundService
             case "endMaintenance":
                 _state.SetMaintenanceUntil(null);
                 break;
+            case "chat":
+            {
+                var text = (request.Text ?? "").Trim();
+                if (text.Length == 0) break;
+                if (text.Length > 1000) text = text[..1000];
+                if (_state.Connected) _state.SendChat(text);
+                else await client.SendAsync(new IpcEnvelope { Type = "message", Text = "Server bilan aloqa yo'q. Xabar yuborilmadi." }, ct);
+                break;
+            }
         }
     }
 
@@ -225,6 +236,16 @@ public sealed class ShellPipe : BackgroundService
         }
     }
 
+    private void BroadcastState()
+    {
+        Client[] targets;
+        lock (_clients) targets = _clients.ToArray();
+        foreach (var client in targets)
+        {
+            _ = client.SendStateAsync(_state.ToShellState(), CancellationToken.None);
+        }
+    }
+
     private void Broadcast(IpcEnvelope envelope)
     {
         Client[] targets;
@@ -240,7 +261,17 @@ public sealed class ShellPipe : BackgroundService
         private readonly NamedPipeServerStream _pipe;
         private readonly SemaphoreSlim _writeLock = new(1, 1);
 
+        private string? _sentLogoHash;
+
         public Client(NamedPipeServerStream pipe) => _pipe = pipe;
+
+        /// <summary>Logo (katta rasm) faqat shu oynaga hali yuborilmagan yoki o'zgargan bo'lsa qo'shiladi.</summary>
+        public Task SendStateAsync(ShellState state, CancellationToken ct)
+        {
+            if (_sentLogoHash == state.LogoHash) state.Logo = null;
+            else _sentLogoHash = state.LogoHash;
+            return SendAsync(new IpcEnvelope { Type = "state", State = state }, ct);
+        }
 
         public async Task SendAsync(IpcEnvelope envelope, CancellationToken ct)
         {

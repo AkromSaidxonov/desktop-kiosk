@@ -1,6 +1,17 @@
 import type { WebSocket } from 'ws';
 import type { Db } from './db.js';
-import { DEFAULT_TTL_SEC, Policy, type CommandType, type ServerMessage } from './protocol.js';
+import { AllowedApp, DEFAULT_TTL_SEC, Policy, mergeApps, type ChatMessage, type CommandType, type ServerMessage } from './protocol.js';
+import { z } from 'zod';
+
+export function chatView(row: { id: string | number; sender: string; author: string; body: string; created_at: Date }): ChatMessage {
+  return {
+    id: Number(row.id),
+    from: row.sender === 'admin' ? 'admin' : 'device',
+    author: row.author,
+    text: row.body,
+    at: new Date(row.created_at).toISOString(),
+  };
+}
 
 /** Ulangan agentlar ro'yxati va ularga xabar yetkazish. */
 export class Hub {
@@ -46,18 +57,30 @@ export class Hub {
 
   async sendPolicy(deviceId: string): Promise<void> {
     const { rows } = await this.db.query(
-      `SELECT d.name, g.policy, g.policy_version
+      `SELECT d.name, d.extra_apps, g.policy, g.policy_version
        FROM devices d JOIN groups g ON g.id = d.group_id WHERE d.id = $1`,
       [deviceId],
     );
     const row = rows[0];
     if (!row) return;
+    const policy = Policy.parse(row.policy);
+    const extra = z.array(AllowedApp).safeParse(row.extra_apps ?? []);
     this.send(deviceId, {
       type: 'policy',
       version: row.policy_version,
       deviceName: row.name,
-      policy: Policy.parse(row.policy),
+      policy: { ...policy, allowedApps: mergeApps(policy.allowedApps, extra.success ? extra.data : []) },
     });
+  }
+
+  /** Suhbatning oxirgi xabarlarini yuboradi (agent ulanganda kiosk oynasi tarixni ko'rsatishi uchun). */
+  async sendChatHistory(deviceId: string): Promise<void> {
+    const { rows } = await this.db.query(
+      `SELECT id, sender, author, body, created_at FROM chat_messages
+       WHERE device_id = $1 ORDER BY id DESC LIMIT 50`,
+      [deviceId],
+    );
+    this.send(deviceId, { type: 'chat', replace: true, messages: rows.reverse().map(chatView) });
   }
 
   async sendPolicyToGroup(groupId: string): Promise<void> {

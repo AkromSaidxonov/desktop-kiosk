@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, APP_ICONS, type AllowedApp, type AppIcon, type Group, type Policy } from '../api';
+import { Icon } from '../icons';
 import { Dialog, useData } from '../ui';
 
 const ICON_LABELS: Record<AppIcon, string> = {
@@ -12,7 +13,12 @@ const ICON_LABELS: Record<AppIcon, string> = {
   printer: 'Printer',
   folder: 'Papka',
   mail: 'Pochta',
+  table: 'Jadval',
+  slides: 'Taqdimot',
+  chat: 'Xabarlar',
 };
+
+const LOGO_MAX_BYTES = 250_000;
 
 const lines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean);
 const slug = (name: string) =>
@@ -31,17 +37,74 @@ function toDraft(g: Group): Draft {
   return { name: g.name, channel: g.channel, policy, pin: '', clearPin: false };
 }
 
-export function Groups() {
+/** Guruhlar ro'yxati; guruhga bosilganda uning sozlamalari sahifasi ochiladi. */
+export function Groups({ id }: { id: string | null }) {
+  return id ? <GroupEditor id={id} /> : <GroupList />;
+}
+
+function GroupList() {
+  const groups = useData(() => api<Group[]>('GET', '/api/groups'), 8000);
+  const [adding, setAdding] = useState(false);
+  const open = (g: Group) => {
+    location.hash = `groups/${g.id}`;
+  };
+  return (
+    <section className="main">
+      <div className="row">
+        <h1 className="grow">Guruhlar va dasturlar</h1>
+        <button className="btn prominent" onClick={() => setAdding(true)}>Guruh Qo‘shish</button>
+      </div>
+      <p className="secondary small">Har bir kompyuter bitta guruhga kiradi. Ruxsat etilgan dasturlar, cheklovlar va kiosk ko‘rinishi guruh bo‘yicha sozlanadi.</p>
+      {groups.error && <p className="error" role="alert">{groups.error}</p>}
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">Guruh</th><th scope="col">Kompyuterlar</th><th scope="col">Dasturlar</th><th scope="col">Fayl o‘chirish</th><th scope="col">Masofadan ekran</th><th scope="col">Kanal</th></tr>
+          </thead>
+          <tbody>
+            {(groups.data ?? []).map((g) => (
+              <tr key={g.id} className="clickable" tabIndex={0} onClick={() => open(g)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && open(g)}>
+                <th scope="row">
+                  <span className="file-name">
+                    {g.policy.logo ? <img className="logo-thumb" src={g.policy.logo} alt="" /> : <Icon name="shield" size={18} />}
+                    {g.name}
+                  </span>
+                  <small>{g.policy.companyName}{g.isDefault ? ' · asosiy guruh' : ''}</small>
+                </th>
+                <td>{g.deviceCount}</td>
+                <td>{g.policy.allowedApps.length === 0 ? <span className="secondary">Yo‘q</span> : g.policy.allowedApps.map((a) => a.name).join(', ')}</td>
+                <td>{g.policy.deleteMode === 'recycle' ? 'Korzinkaga' : g.policy.deleteMode === 'block' ? 'Taqiqlangan' : 'Cheklovsiz'}</td>
+                <td>{g.policy.remoteAccess === 'control' ? 'Ko‘rish va boshqarish' : g.policy.remoteAccess === 'view' ? 'Faqat ko‘rish' : 'O‘chirilgan'}</td>
+                <td>{g.channel === 'stable' ? 'Asosiy' : 'Sinov'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {adding && (
+        <AddGroupDialog
+          onClose={() => setAdding(false)}
+          onCreated={(newId) => {
+            location.hash = `groups/${newId}`;
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function GroupEditor({ id }: { id: string }) {
   const groups = useData(() => api<Group[]>('GET', '/api/groups'));
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState('');
   const [appDialog, setAppDialog] = useState<{ index: number | null } | null>(null);
-  const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const selected = groups.data?.find((g) => g.id === selectedId) ?? groups.data?.[0] ?? null;
+  const selected = groups.data?.find((g) => g.id === id) ?? null;
+  const back = () => {
+    location.hash = 'groups';
+  };
 
   // Guruh almashganda yoki serverdan yangi versiya kelganda qoralamani qayta to'ldiramiz.
   useEffect(() => {
@@ -53,7 +116,14 @@ export function Groups() {
   }, [selected?.id, selected?.policyVersion, selected?.name, selected?.channel]);
 
   if (!groups.data || !selected || !draft) {
-    return <section className="main"><h1>Guruhlar va dasturlar</h1>{groups.error && <p className="error" role="alert">{groups.error}</p>}</section>;
+    return (
+      <section className="main">
+        <div><button className="btn plain back" onClick={back}><Icon name="back" size={16} />Guruhlar</button></div>
+        {groups.error ? <p className="error" role="alert">{groups.error}</p>
+          : groups.data ? <p className="error" role="alert">Guruh topilmadi.</p>
+          : <p className="secondary">Yuklanmoqda…</p>}
+      </section>
+    );
   }
 
   const dirty = JSON.stringify(draft) !== baseline;
@@ -102,28 +172,23 @@ export function Groups() {
 
   return (
     <section className="main">
-      <div className="row">
-        <h1 className="grow">Guruhlar va dasturlar</h1>
-        <button className="btn" onClick={() => setAdding(true)}>Guruh Qo‘shish</button>
-        <button className="btn prominent" disabled={!dirty} onClick={save}>Saqlash</button>
+      <div>
+        <button
+          className="btn plain back"
+          onClick={() => {
+            if (dirty && !confirm('Saqlanmagan o‘zgarishlar bor. Chiqilsinmi?')) return;
+            back();
+          }}
+        >
+          <Icon name="back" size={16} />Guruhlar
+        </button>
       </div>
-      <p className="secondary small">Har bir kompyuter bitta guruhga kiradi. Ruxsat etilgan dasturlar va cheklovlar guruh bo‘yicha belgilanadi.</p>
-
-      <div className="segmented" role="group" aria-label="Guruh" style={{ flexWrap: 'wrap', alignSelf: 'flex-start' }}>
-        {groups.data.map((g) => (
-          <button
-            key={g.id}
-            aria-pressed={g.id === selected.id}
-            onClick={() => {
-              if (dirty && !confirm('Saqlanmagan o‘zgarishlar bor. Boshqa guruhga o‘tilsinmi?')) return;
-              setSelectedId(g.id);
-              setMessage('');
-              setError('');
-            }}
-          >
-            {g.name} ({g.deviceCount})
-          </button>
-        ))}
+      <div className="row">
+        <div className="grow">
+          <h1>{selected.name}</h1>
+          <p className="secondary small">{selected.deviceCount} ta kompyuter{selected.isDefault ? ' · asosiy guruh' : ''}</p>
+        </div>
+        <button className="btn prominent" disabled={!dirty} onClick={save}>Saqlash</button>
       </div>
 
       {message && <p className="small status ok" role="status">{message}</p>}
@@ -131,7 +196,6 @@ export function Groups() {
 
       <div className="card form-grid">
         <label className="field"><span>Guruh nomi</span><input value={draft.name} maxLength={60} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
-        <label className="field"><span>Kiosk ekranidagi tashkilot nomi</span><input value={draft.policy.companyName} maxLength={60} onChange={(e) => setPolicy({ companyName: e.target.value })} /></label>
         <label className="field">
           <span>Yangilanish kanali</span>
           <select value={draft.channel} onChange={(e) => setDraft({ ...draft, channel: e.target.value as Draft['channel'] })}>
@@ -139,6 +203,47 @@ export function Groups() {
             <option value="test">Sinov (test): yangi versiyalar avval shu yerga chiqadi</option>
           </select>
         </label>
+      </div>
+
+      <div>
+        <h3>Kiosk ko‘rinishi</h3>
+        <div className="card form-grid">
+          <label className="field"><span>Kompaniya nomi (kiosk ekranida ko‘rinadi)</span><input value={draft.policy.companyName} maxLength={60} onChange={(e) => setPolicy({ companyName: e.target.value })} /></label>
+          <div className="field">
+            <span>Kompaniya logosi</span>
+            <div className="row">
+              {draft.policy.logo ? <img className="logo-preview" src={draft.policy.logo} alt="Joriy logo" /> : <span className="logo-preview empty-logo">Logo yo‘q</span>}
+              <label className="btn small">
+                Rasm Tanlash
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    if (file.size > LOGO_MAX_BYTES) {
+                      setError('Logo fayli 250 KB dan kichik bo‘lishi kerak (PNG, JPEG yoki WebP).');
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      setError('');
+                      setPolicy({ logo: String(reader.result) });
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
+              {draft.policy.logo && <button className="btn plain small danger" onClick={() => setPolicy({ logo: null })}>Olib Tashlash</button>}
+            </div>
+          </div>
+          <label className="check" style={{ gridColumn: '1 / -1' }}>
+            <input type="checkbox" checked={draft.policy.allowWallpaper} onChange={(e) => setPolicy({ allowWallpaper: e.target.checked })} />
+            <span>Xodim o‘z fon rasmini qo‘ya olsin<small>Kiosk ekranidagi sozlamalar orqali; rasm faqat shu kompyuterda saqlanadi.</small></span>
+          </label>
+        </div>
       </div>
 
       <div>
@@ -260,8 +365,7 @@ export function Groups() {
               if (!confirm(`«${selected.name}» guruhi o‘chirilsinmi?`)) return;
               try {
                 await api('DELETE', `/api/groups/${selected.id}`);
-                setSelectedId(null);
-                await groups.reload();
+                back();
               } catch (err) {
                 setError((err as Error).message);
               }
@@ -277,16 +381,6 @@ export function Groups() {
           app={appDialog.index === null ? null : draft.policy.allowedApps[appDialog.index] ?? null}
           onClose={() => setAppDialog(null)}
           onSave={(app) => saveApp(app, appDialog.index)}
-        />
-      )}
-      {adding && (
-        <AddGroupDialog
-          onClose={() => setAdding(false)}
-          onCreated={async (id) => {
-            setAdding(false);
-            await groups.reload();
-            setSelectedId(id);
-          }}
         />
       )}
     </section>
@@ -305,7 +399,7 @@ function AppDialog({ app, onClose, onSave }: { app: AllowedApp | null; onClose: 
       <form onSubmit={submit} style={{ display: 'contents' }}>
         <label className="field"><span>Nomi</span><input value={form.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} required /></label>
         <label className="field"><span>Qisqa izoh (ixtiyoriy)</span><input value={form.description} maxLength={120} onChange={(e) => set({ description: e.target.value })} /></label>
-        <label className="field"><span>.exe faylining kiosk kompyuteridagi to‘liq yo‘li</span><input className="mono" value={form.path} maxLength={400} placeholder="C:\Program Files\Dastur\dastur.exe" onChange={(e) => set({ path: e.target.value })} required minLength={3} /></label>
+        <label className="field"><span>.exe faylining to‘liq yo‘li yoki faqat nomi (masalan excel.exe: agent o‘zi topadi)</span><input className="mono" value={form.path} maxLength={400} placeholder="C:\Program Files\Dastur\dastur.exe" onChange={(e) => set({ path: e.target.value })} required minLength={3} /></label>
         <label className="field"><span>Ishga tushirish parametrlari (ixtiyoriy)</span><input className="mono" value={form.args} maxLength={400} onChange={(e) => set({ args: e.target.value })} /></label>
         <label className="field">
           <span>Belgi</span>

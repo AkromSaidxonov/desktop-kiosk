@@ -27,6 +27,10 @@ public sealed class AllowedApp
 public sealed class Policy
 {
     public string CompanyName { get; set; } = "Kiosk";
+    /// <summary>Kompaniya logosi: data URL (data:image/png;base64,...) yoki null.</summary>
+    public string? Logo { get; set; }
+    /// <summary>Xodim kiosk oynasiga o'z fon rasmini qo'ya oladi.</summary>
+    public bool AllowWallpaper { get; set; } = true;
     public List<AllowedApp> AllowedApps { get; set; } = new();
     /// <summary>block: o'chirish taqiqlanadi; recycle: o'chirilgan fayl yashirin omborda qoladi; off: cheklov yo'q.</summary>
     public string DeleteMode { get; set; } = "block";
@@ -61,10 +65,11 @@ public sealed class RecycleReport
     public List<RecycleReportEntry> Entries { get; set; } = new();
 }
 
-/// <summary>Kiosk oynasiga beriladigan dastur: yo'l va parametrlar ataylab yo'q.</summary>
+/// <summary>Kiosk oynasiga beriladigan dastur. ExePath faqat belgisini (ikonkasini) ko'rsatish uchun: ishga tushirishni baribir agent bajaradi.</summary>
 public sealed class ShellApp
 {
     public string Id { get; set; } = "";
+    public string ExePath { get; set; } = "";
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
     public string Icon { get; set; } = "app";
@@ -75,6 +80,11 @@ public sealed class ShellState
 {
     public string DeviceName { get; set; } = "";
     public string CompanyName { get; set; } = "Kiosk";
+    /// <summary>Logoning qisqa xeshi (bo'sh: logo yo'q). Logo katta, shuning uchun o'zi faqat o'zgarganda yuboriladi.</summary>
+    public string LogoHash { get; set; } = "";
+    /// <summary>Logo data URL; null bo'lsa, oyna avvalgi (LogoHash mos) rasmni saqlab qoladi.</summary>
+    public string? Logo { get; set; }
+    public bool AllowWallpaper { get; set; } = true;
     public string Version { get; set; } = "";
     public bool Connected { get; set; }
     public bool Enrolled { get; set; }
@@ -93,8 +103,8 @@ public sealed class ShellState
 
 /// <summary>
 /// Agent va kiosk oynasi o'rtasidagi nomli kanal xabari (har biri bitta JSON qator).
-/// Agent -> oyna: state, message, pinResult, activate, remoteStart, remoteStop.
-/// Oyna -> agent: launch, help, adminExit, endMaintenance.
+/// Agent -> oyna: state, message, pinResult, activate, remoteStart, remoteStop, chat.
+/// Oyna -> agent: launch, help, adminExit, endMaintenance, chat (Text bilan).
 /// </summary>
 public sealed class IpcEnvelope
 {
@@ -112,6 +122,36 @@ public sealed class IpcEnvelope
     public string? Url { get; set; }
     public string? CertPin { get; set; }
     public bool? Control { get; set; }
+    // chat: administrator bilan suhbat xabarlari. Replace=true bo'lsa, oyna tarixni shu ro'yxat bilan almashtiradi.
+    public List<ChatMessage>? Chat { get; set; }
+    public bool? Replace { get; set; }
+}
+
+/// <summary>Suhbatdagi bitta xabar (server/src/protocol.ts dagi ChatMessage bilan bir xil).</summary>
+public sealed class ChatMessage
+{
+    public long Id { get; set; }
+    /// <summary>admin | device</summary>
+    public string From { get; set; } = "";
+    public string Author { get; set; } = "";
+    public string Text { get; set; } = "";
+    public string At { get; set; } = "";
+}
+
+/// <summary>Kompyuterda o'rnatilgan dastur (serverga yuboriladi).</summary>
+public sealed class InstalledApp
+{
+    public string Name { get; set; } = "";
+    public string Path { get; set; } = "";
+}
+
+/// <summary>Fayl brauzeridagi bitta qator.</summary>
+public sealed class FsEntry
+{
+    public string Name { get; set; } = "";
+    public bool Dir { get; set; }
+    public long Size { get; set; }
+    public string Modified { get; set; } = "";
 }
 
 public static class Ipc

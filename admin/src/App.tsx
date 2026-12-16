@@ -16,15 +16,21 @@ const PAGES = [
   { id: 'audit', label: 'Buyruqlar jurnali', icon: 'log', view: Audit },
 ] as const;
 
-const pageFromHash = () => PAGES.find((p) => `#${p.id}` === location.hash)?.id ?? 'devices';
+/** Manzil: #sahifa yoki #sahifa/<id> (kompyuter yoki guruh sahifasi). */
+function routeFromHash(): { page: string; id: string | null } {
+  const [name, id] = location.hash.replace(/^#/, '').split('/');
+  const page = PAGES.find((p) => p.id === name)?.id ?? 'devices';
+  return { page, id: id && /^[0-9a-f-]{36}$/.test(id) ? id : null };
+}
 
 export function App() {
   const [authed, setAuthed] = useState(() => getToken() !== null);
-  const [page, setPage] = useState<string>(pageFromHash);
+  const [route, setRoute] = useState(routeFromHash);
+  const page = route.page;
 
   useEffect(() => {
     const onLogout = () => setAuthed(false);
-    const onHash = () => setPage(pageFromHash());
+    const onHash = () => setRoute(routeFromHash());
     authEvents.addEventListener('logout', onLogout);
     window.addEventListener('hashchange', onHash);
     return () => {
@@ -35,7 +41,7 @@ export function App() {
 
   if (!authed) return <Login onDone={() => setAuthed(true)} />;
 
-  const View = PAGES.find((p) => p.id === page)?.view ?? Devices;
+  const View = (PAGES.find((p) => p.id === page)?.view ?? Devices) as (props: { id: string | null }) => JSX.Element;
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Asosiy bo‘limlar">
@@ -70,7 +76,7 @@ export function App() {
         </div>
       </nav>
       <div className="content">
-        <View />
+        <View key={`${page}/${route.id ?? ''}`} id={route.id} />
       </div>
     </div>
   );

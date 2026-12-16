@@ -85,6 +85,101 @@ var parsed = Json.Deserialize<Policy>("""{"companyName":"TIM","allowedApps":[{"i
 Check("JSON: server siyosati o'qiladi, noma'lum maydon xalaqit bermaydi", parsed is { CompanyName: "TIM", DeleteMode: "recycle", RecycleDays: 14, RemoteAccess: "view", ExitPinHash: null } && parsed.AllowedApps[0].Icon == "cash");
 Check("JSON: maydon kelmasa eng qattiq standart qoladi", Json.Deserialize<Policy>("{}") is { DeleteMode: "block", RemoteAccess: "control", RecycleDays: 30 });
 
+Check("JSON: logo va fon rasmi ruxsati o'qiladi", Json.Deserialize<Policy>("""{"logo":"data:image/png;base64,AAAA","allowWallpaper":false}""") is { Logo: "data:image/png;base64,AAAA", AllowWallpaper: false }
+    && Json.Deserialize<Policy>("{}") is { Logo: null, AllowWallpaper: true });
+
+// ---- Dastur yo'lini qidirish (excel.exe -> haqiqiy yo'l) ----
+{
+    var disk = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        @"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE",
+        @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        @"C:\Users\kiosk\AppData\Roaming\Telegram Desktop\Telegram.exe",
+        @"D:\Soft\Word\WINWORD.EXE",
+    };
+    var registry = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["winword.exe"] = "\"D:\\Soft\\Word\\WINWORD.EXE\"",
+        ["powerpnt.exe"] = @"C:\Yoq\POWERPNT.EXE", // Registrda bor, diskda yo'q.
+    };
+    var resolver = new AppResolver(disk.Contains, name => registry.GetValueOrDefault(name),
+        new[] { @"C:\Program Files", @"C:\Program Files (x86)", "" }, @"C:\Users\kiosk");
+    Check("qidiruv: to'liq yo'l o'z holicha qoladi", resolver.Resolve(@"C:\Apps\Kassa\kassa.exe") == @"C:\Apps\Kassa\kassa.exe");
+    Check("qidiruv: registrdagi yo'l (qo'shtirnoq bilan) topiladi", resolver.Resolve("winword.exe") == @"D:\Soft\Word\WINWORD.EXE");
+    Check("qidiruv: Office papkasidan topiladi", resolver.Resolve("excel.exe") == @"C:\Program Files\Microsoft Office\root\Office16\excel.exe");
+    Check("qidiruv: 32 bitli Program Files dan topiladi", resolver.Resolve("chrome.exe") == @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe");
+    Check("qidiruv: kiosk profilidagi Telegram topiladi", resolver.Resolve("telegram.exe") == @"C:\Users\kiosk\AppData\Roaming\Telegram Desktop\telegram.exe");
+    Check("qidiruv: o'rnatilmagan dastur null", resolver.Resolve("powerpnt.exe") is null && resolver.Resolve("nomalum.exe") is null && resolver.Resolve("") is null);
+
+    var defaults = new Policy
+    {
+        ExitPinHash = "x:y",
+        AllowedApps =
+        {
+            new AllowedApp { Id = "excel", Name = "Excel", Path = "excel.exe" },
+            new AllowedApp { Id = "powerpoint", Name = "PowerPoint", Path = "powerpnt.exe" },
+            new AllowedApp { Id = "telegram", Name = "Telegram", Path = "telegram.exe" },
+        },
+    };
+    var applied = resolver.Apply(defaults);
+    Check("qidiruv: siyosatda faqat topilgan dasturlar qoladi, qolgan sozlamalar saqlanadi",
+        applied.AllowedApps.Select(a => a.Id).SequenceEqual(new[] { "excel", "telegram" }) && applied.ExitPinHash == "x:y" && defaults.AllowedApps.Count == 3);
+    var resolvedRules = new ProcessRules(applied, @"C:\Program Files\TimKiosk", @"C:\Windows");
+    Check("qidiruv: topilgan dastur va uning yordamchi jarayonlari ishlaydi",
+        resolvedRules.IsAllowed(@"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE")
+        && resolvedRules.IsAllowed(@"C:\Program Files\Microsoft Office\root\Office16\MSOSYNC.EXE")
+        && resolvedRules.IsAllowed(@"C:\Users\kiosk\AppData\Roaming\Telegram Desktop\Updater.exe")
+        && !resolvedRules.IsAllowed(@"C:\Program Files\Microsoft Office\root\Office16\..\..\..\boshqa.exe".Replace(@"root\Office16\..\..\..\", ""))
+        && !resolvedRules.IsAllowed(@"C:\Users\kiosk\Downloads\virus.exe"));
+}
+
+// ---- Yorliq (.lnk) o'qish ----
+{
+    static byte[] Lnk(string target, bool unicode, bool withIdList, bool local = true)
+    {
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write(0x4C);
+        w.Write(new Guid("00021401-0000-0000-C000-000000000046").ToByteArray());
+        w.Write((uint)((withIdList ? 1 : 0) | 2)); // HasLinkTargetIDList, HasLinkInfo
+        w.Write(new byte[76 - 24]);
+        if (withIdList)
+        {
+            w.Write((ushort)6);
+            w.Write(new byte[] { 4, 0, 1, 2, 0, 0 });
+        }
+        var ansi = System.Text.Encoding.Latin1.GetBytes(target + "\0");
+        var wide = System.Text.Encoding.Unicode.GetBytes(target + "\0");
+        var header = unicode ? 0x24 : 0x1C;
+        var size = header + ansi.Length + 1 + (unicode ? wide.Length + 2 : 0);
+        w.Write(size);
+        w.Write(header);
+        w.Write((uint)(local ? 1 : 2));
+        w.Write(0);                          // VolumeIDOffset
+        w.Write(header);                     // LocalBasePathOffset
+        w.Write(0);                          // CommonNetworkRelativeLinkOffset
+        w.Write(header + ansi.Length);       // CommonPathSuffixOffset (bo'sh satr)
+        if (unicode)
+        {
+            w.Write(header + ansi.Length + 1);               // LocalBasePathOffsetUnicode
+            w.Write(header + ansi.Length + 1 + wide.Length); // CommonPathSuffixOffsetUnicode
+        }
+        w.Write(ansi);
+        w.Write((byte)0);
+        if (unicode)
+        {
+            w.Write(wide);
+            w.Write((ushort)0);
+        }
+        w.Write(new byte[8]); // Keyingi bo'limlar (bizga kerak emas).
+        return ms.ToArray();
+    }
+    Check("lnk: oddiy yorliq o'qiladi", LnkReader.ReadTarget(Lnk(@"C:\Program Files\App\app.exe", unicode: false, withIdList: true)) == @"C:\Program Files\App\app.exe");
+    Check("lnk: Unicode yo'l o'qiladi", LnkReader.ReadTarget(Lnk(@"D:\Дастурлар\Ҳисоб\app.exe", unicode: true, withIdList: false)) == @"D:\Дастурлар\Ҳисоб\app.exe");
+    Check("lnk: lokal bo'lmagan yoki buzilgan yorliq null", LnkReader.ReadTarget(Lnk(@"C:\a.exe", false, true, local: false)) is null
+        && LnkReader.ReadTarget(new byte[10]) is null && LnkReader.ReadTarget(Lnk(@"C:\a.exe", false, true)[..90]) is null);
+}
+
 // ---- Korzinka (hard link ombori) ----
 {
     var work = Path.Combine(Path.GetTempPath(), $"kiosk-vault-{Guid.NewGuid():N}");

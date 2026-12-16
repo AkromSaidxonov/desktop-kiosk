@@ -449,6 +449,148 @@ test('masofaviy ekran: agent boshlay olmasa, ko‘ruvchiga sabab yetadi', async 
   await agent.close();
 });
 
+test('masofaviy ekran: agent ko‘ruvchi ulanishidan OLDIN rad etsa ham sabab yetadi', async () => {
+  const { deviceId, token } = await enroll('REMOTE-EARLY');
+  const agent = await TestAgent.connect(token);
+  agent.send({ type: 'hello', agentVersion: '1.0.0', hostname: 'REMOTE-EARLY' });
+  const started = await api('POST', `/api/devices/${deviceId}/remote`, { control: true });
+  const start = await agent.next('remoteStart');
+  agent.send({ type: 'remoteResult', sessionId: start.sessionId, ok: false, message: 'Kompyuterga hech kim kirmagan.' });
+  await agent.next('remoteStop');
+  const viewer = await RemoteSocket.open(start.sessionId, 'viewer', started.body.viewerTicket);
+  assert.deepEqual(await viewer.nextJson(), { type: 'end', reason: 'Kompyuterga hech kim kirmagan.' });
+  assert.equal(await viewer.closed, 1000);
+  // Sabab bir marta beriladi; noto'g'ri chipta bilan olinmaydi.
+  const again = await RemoteSocket.open(start.sessionId, 'viewer', started.body.viewerTicket);
+  assert.equal(await again.closed, 4003);
+  await agent.close();
+});
+
+test('yangi guruhda standart dasturlar bor; kompyuterga alohida dastur ruxsati siyosatga qo‘shiladi', async () => {
+  const groups = await api('GET', '/api/groups');
+  const created = await api('POST', '/api/groups', { name: 'Standart dasturlar' });
+  assert.deepEqual(created.body.policy.allowedApps.map((a: any) => a.id), ['excel', 'word', 'powerpoint', 'chrome', 'telegram']);
+  assert.ok(groups.body.length >= 1);
+
+  const { deviceId, token } = await enroll('APPS-PC');
+  const agent = await TestAgent.connect(token);
+  agent.send({ type: 'hello', agentVersion: '1.0.0', hostname: 'APPS-PC' });
+  const first = await agent.next('policy');
+  agent.send({ type: 'apps', apps: [{ name: '1C Buxgalteriya', path: 'C:\\Program Files\\1cv8\\bin\\1cv8.exe' }, { name: 'Excel', path: 'C:\\Office\\EXCEL.EXE' }] });
+  await new Promise((r) => setTimeout(r, 150));
+  const apps = await api('GET', `/api/devices/${deviceId}/apps`);
+  assert.equal(apps.body.installed.length, 2);
+  assert.deepEqual(apps.body.deviceApps, []);
+
+  const app1c = { id: 'd-1c', name: '1C Buxgalteriya', description: '', path: 'C:\\Program Files\\1cv8\\bin\\1cv8.exe', args: '', icon: 'app' };
+  const saved = await api('PUT', `/api/devices/${deviceId}/apps`, { deviceApps: [app1c] });
+  assert.equal(saved.status, 200);
+  const second = await agent.next('policy');
+  assert.equal(second.policy.allowedApps.length, first.policy.allowedApps.length + 1);
+  assert.equal(second.policy.allowedApps.at(-1).id, 'd-1c');
+  assert.equal((await api('PUT', `/api/devices/${deviceId}/apps`, { deviceApps: [{ ...app1c, id: 'Yomon Id' }] })).status, 400);
+  await agent.close();
+});
+
+test('suhbat: xabarlar ikki tomonga yetadi, o‘qilmaganlar sanaladi', async () => {
+  const { deviceId, token } = await enroll('CHAT-PC');
+  const agent = await TestAgent.connect(token);
+  agent.send({ type: 'hello', agentVersion: '1.0.0', hostname: 'CHAT-PC' });
+  assert.deepEqual((await agent.next('chat')).messages, []);
+
+  const sent = await api('POST', `/api/devices/${deviceId}/chat`, { text: 'Salom, printer ishlayaptimi?' });
+  assert.equal(sent.status, 201);
+  assert.equal(sent.body.delivered, true);
+  const got = await agent.next('chat');
+  assert.equal(got.replace, false);
+  assert.equal(got.messages[0].text, 'Salom, printer ishlayaptimi?');
+  assert.equal(got.messages[0].from, 'admin');
+
+  agent.send({ type: 'chat', text: 'Ha, ishlayapti' });
+  const echo = await agent.next('chat');
+  assert.equal(echo.messages[0].from, 'device');
+  const device = await api('GET', `/api/devices/${deviceId}`);
+  assert.equal(device.body.unreadChat, 1);
+  const history = await api('GET', `/api/devices/${deviceId}/chat`);
+  assert.deepEqual(history.body.map((m: any) => m.from), ['admin', 'device']);
+  assert.equal((await api('GET', `/api/devices/${deviceId}`)).body.unreadChat, 0);
+  assert.equal((await api('POST', `/api/devices/${deviceId}/chat`, { text: '   ' })).status, 400);
+  await agent.close();
+});
+
+test('fayllar: papka ro‘yxati agentdan keladi, fayl bir martalik havola orqali yuklab olinadi', async () => {
+  const { deviceId, token } = await enroll('FILES-PC');
+  assert.equal((await api('GET', `/api/devices/${deviceId}/files?path=`)).status, 409); // offline
+  const agent = await TestAgent.connect(token);
+  agent.send({ type: 'hello', agentVersion: '1.0.0', hostname: 'FILES-PC' });
+  await agent.next('policy');
+
+  const listing = api('GET', `/api/devices/${deviceId}/files?path=${encodeURIComponent('C:\\Users')}`);
+  const ask = await agent.next('fsList');
+  assert.equal(ask.path, 'C:\\Users');
+  agent.send({ type: 'fsResult', reqId: ask.reqId, ok: true, path: 'C:\\Users', entries: [{ name: 'kiosk', dir: true }, { name: 'a.txt', dir: false, size: 5, modified: '2026-12-16T05:00:00Z' }] });
+  const listed = await listing;
+  assert.equal(listed.status, 200);
+  assert.deepEqual(listed.body.entries.map((e: any) => e.name), ['kiosk', 'a.txt']);
+
+  const denied = api('GET', `/api/devices/${deviceId}/files?path=${encodeURIComponent('C:\\Yopiq')}`);
+  const ask2 = await agent.next('fsList');
+  agent.send({ type: 'fsResult', reqId: ask2.reqId, ok: false, message: 'Papka topilmadi' });
+  assert.deepEqual(await denied, { status: 404, body: { error: 'Papka topilmadi' } });
+
+  const link = await api('POST', `/api/devices/${deviceId}/files/download`, { path: 'C:\\Users\\a.txt' });
+  assert.equal(link.status, 200);
+  const download = fetch(base + link.body.url); // tokensiz: chipta havolada
+  const want = await agent.next('fsSend');
+  assert.equal(want.path, 'C:\\Users\\a.txt');
+  const upload = await fetch(`${base}/api/agent/files/${want.reqId}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream', 'x-file-size': '5' },
+    body: 'salom',
+  });
+  const res = await download;
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-length'), '5');
+  assert.match(res.headers.get('content-disposition') ?? '', /a\.txt/);
+  assert.equal(await res.text(), 'salom');
+  assert.equal(upload.status, 204);
+  assert.equal((await fetch(base + link.body.url)).status, 404); // havola bir martalik
+
+  // Boshqa qurilma tokeni bilan fayl yuborib bo'lmaydi.
+  const other = await enroll('FILES-OTHER');
+  const link2 = await api('POST', `/api/devices/${deviceId}/files/download`, { path: 'C:\\Users\\a.txt' });
+  const download2 = fetch(base + link2.body.url);
+  const want2 = await agent.next('fsSend');
+  const wrong = await fetch(`${base}/api/agent/files/${want2.reqId}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${other.token}`, 'content-type': 'application/octet-stream' },
+    body: 'x',
+  });
+  assert.equal(wrong.status, 404);
+  agent.send({ type: 'fsResult', reqId: want2.reqId, ok: false, message: 'Fayl band' });
+  assert.equal((await download2).status, 404);
+  await agent.close();
+});
+
+test('kompyuter qo‘shish: kalit ishlatilguncha "kutilmoqda", ulangach yo‘qoladi', async () => {
+  const key = await api('POST', '/api/enrollment-keys', { groupId, note: 'Kassa-9' });
+  const before = (await api('GET', '/api/enrollment-keys')).body.find((k: any) => k.id === key.body.id);
+  assert.equal(before.pending, true);
+  await api('POST', '/api/agent/enroll', { enrollmentKey: key.body.key, hostname: 'KASSA-9' }, {});
+  const after = (await api('GET', '/api/enrollment-keys')).body.find((k: any) => k.id === key.body.id);
+  assert.equal(after.pending, false);
+});
+
+test('siyosat: logo faqat rasm data URL bo‘lishi mumkin', async () => {
+  const group = (await api('GET', '/api/groups')).body[0];
+  const { hasExitPin, ...policy } = group.policy;
+  const ok = await api('PATCH', `/api/groups/${group.id}`, { policy: { ...policy, companyName: 'TIM Group', logo: 'data:image/png;base64,iVBORw0KGgo=' } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.policy.logo, 'data:image/png;base64,iVBORw0KGgo=');
+  const bad = await api('PATCH', `/api/groups/${group.id}`, { policy: { ...policy, logo: 'javascript:alert(1)' } });
+  assert.equal(bad.status, 400);
+});
+
 test('audit jurnali amallarni yozadi', async () => {
   const log = await api('GET', '/api/audit?limit=200');
   const actions = log.body.map((e: any) => e.action);

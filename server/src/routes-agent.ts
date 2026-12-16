@@ -5,6 +5,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Ctx } from './app.js';
 import { audit } from './db.js';
+import type { Readable } from 'node:stream';
+import { chatView } from './hub.js';
 import { AgentMessage } from './protocol.js';
 import { compareSemver, hashToken, newToken } from './security.js';
 
@@ -98,6 +100,7 @@ export async function agentRoutes(app: FastifyInstance, ctx: Ctx): Promise<void>
               [deviceId, parsed.agentVersion, parsed.hostname, parsed.os],
             );
             await hub.sendPolicy(deviceId);
+            await hub.sendChatHistory(deviceId);
             await hub.dispatchQueued(deviceId);
             break;
           case 'heartbeat':
@@ -124,6 +127,25 @@ export async function agentRoutes(app: FastifyInstance, ctx: Ctx): Promise<void>
               JSON.stringify(parsed.report),
             ]);
             break;
+          case 'apps':
+            await db.query('UPDATE devices SET installed_apps = $2::jsonb, installed_apps_at = now() WHERE id = $1', [
+              deviceId,
+              JSON.stringify(parsed.apps),
+            ]);
+            break;
+          case 'chat': {
+            const saved = await db.query(
+              `INSERT INTO chat_messages (device_id, sender, author, body) VALUES ($1, 'device', '', $2)
+               RETURNING id, sender, author, body, created_at`,
+              [deviceId, parsed.text.trim()],
+            );
+            // Kiosk oynasi o'z xabarini serverdagi vaqt va raqam bilan ko'rsatadi.
+            hub.send(deviceId, { type: 'chat', replace: false, messages: [chatView(saved.rows[0])] });
+            break;
+          }
+          case 'fsResult':
+            ctx.files.onResult(deviceId, parsed);
+            break;
           case 'remoteResult':
             if (!parsed.ok) ctx.remote.agentFailed(deviceId, parsed.sessionId, parsed.message);
             break;
@@ -131,6 +153,19 @@ export async function agentRoutes(app: FastifyInstance, ctx: Ctx): Promise<void>
       };
     },
   );
+
+  // Agent so'ralgan faylni shu yerga oqim qilib yuboradi; server uni saqlamay, administratorning yuklab olish so'roviga uzatadi.
+  app.addContentTypeParser('application/octet-stream', (_req, payload, done) => done(null, payload));
+  app.post('/api/agent/files/:reqId', { bodyLimit: Number.MAX_SAFE_INTEGER }, async (req, reply) => {
+    const device = await deviceOf(ctx, req);
+    if (!device) return reply.code(401).send({ error: 'Token noto‘g‘ri' });
+    const { reqId } = z.object({ reqId: z.string().uuid() }).parse(req.params);
+    const size = Number(req.headers['x-file-size']);
+    const done = ctx.files.acceptUpload(device.id, reqId, req.body as Readable, Number.isFinite(size) && size >= 0 ? size : null);
+    if (!done) return reply.code(404).send({ error: 'So‘rov topilmadi yoki muddati o‘tgan' });
+    await done;
+    return reply.code(204).send();
+  });
 
   // Qurilma guruhining kanalidagi eng yangi versiya.
   app.get('/api/agent/releases/latest', async (req, reply) => {

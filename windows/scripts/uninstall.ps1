@@ -25,6 +25,15 @@ if (Test-Path $configPath) {
     if ($config.kioskUser) { $kioskUser = $config.kioskUser }
 }
 
+# 0. Avtomatik kirish (faqat biz yoqqan bo'lsak, ya'ni kiosk hisobiga sozlangan bo'lsa) o'chiriladi.
+if ($env:TIMKIOSK_GUI) { try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { } }
+$winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+$auto = Get-ItemProperty -Path $winlogon -ErrorAction SilentlyContinue
+if ($auto -and $auto.AutoAdminLogon -eq '1' -and $auto.DefaultUserName -eq $kioskUser) {
+    Set-ItemProperty -Path $winlogon -Name 'AutoAdminLogon' -Value '0' -Type String
+    Write-Host "Avtomatik kirish o'chirildi."
+}
+
 # 1. Xizmat va jarayonlar.
 if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
     Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue

@@ -57,11 +57,12 @@ export interface Device {
   ip: string;
   policyCurrent: boolean;
   recycleCount: number;
+  unreadChat: number;
   helpRequestedAt: string | null;
   lastSeenAt: string | null;
 }
 
-export const APP_ICONS = ['app', 'cash', 'chart', 'document', 'globe', 'calculator', 'printer', 'folder', 'mail'] as const;
+export const APP_ICONS = ['app', 'cash', 'chart', 'document', 'globe', 'calculator', 'printer', 'folder', 'mail', 'table', 'slides', 'chat'] as const;
 export type AppIcon = (typeof APP_ICONS)[number];
 
 export interface AllowedApp {
@@ -75,6 +76,8 @@ export interface AllowedApp {
 
 export interface Policy {
   companyName: string;
+  logo: string | null;
+  allowWallpaper: boolean;
   allowedApps: AllowedApp[];
   deleteMode: 'off' | 'block' | 'recycle';
   protectedPaths: string[];
@@ -86,6 +89,50 @@ export interface Policy {
   autoUpdate: boolean;
   remoteAccess: 'off' | 'view' | 'control';
   hasExitPin?: boolean;
+}
+
+export interface InstalledApp {
+  name: string;
+  path: string;
+}
+
+export interface DeviceApps {
+  groupApps: AllowedApp[];
+  deviceApps: AllowedApp[];
+  installed: InstalledApp[];
+  installedAt: string | null;
+}
+
+export interface ChatMessage {
+  id: number;
+  from: 'admin' | 'device';
+  author: string;
+  text: string;
+  at: string;
+}
+
+export interface FsEntry {
+  name: string;
+  dir: boolean;
+  size: number;
+  modified: string;
+}
+
+export interface FsListing {
+  path: string;
+  truncated: boolean;
+  entries: FsEntry[];
+}
+
+export interface EnrollmentKey {
+  id: string;
+  note: string;
+  groupId: string;
+  groupName: string;
+  expiresAt: string | null;
+  usedCount: number;
+  pending: boolean;
+  createdAt: string;
 }
 
 export interface RecycleEntry {

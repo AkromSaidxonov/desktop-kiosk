@@ -8,6 +8,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { ZodError } from 'zod';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
+import { FileBroker } from './files.js';
 import { Hub } from './hub.js';
 import { RemoteHub, remoteRoutes } from './remote.js';
 import { adminRoutes } from './routes-admin.js';
@@ -17,6 +18,7 @@ export interface Ctx {
   db: Db;
   hub: Hub;
   remote: RemoteHub;
+  files: FileBroker;
   config: Config;
 }
 
@@ -29,7 +31,7 @@ declare module 'fastify' {
 export async function buildApp(db: Db, config: Config): Promise<{ app: FastifyInstance; ctx: Ctx }> {
   const app = Fastify({ logger: config.logger, trustProxy: config.trustProxy, bodyLimit: 1_048_576 });
   const hub = new Hub(db);
-  const ctx: Ctx = { db, hub, remote: new RemoteHub({ db, hub }), config };
+  const ctx: Ctx = { db, hub, remote: new RemoteHub({ db, hub }), files: new FileBroker(hub), config };
 
   // Admin panel odatda shu serverning o'zidan ochiladi, shuning uchun CORS faqat so'ralganda yoqiladi.
   if (config.corsOrigin) await app.register(cors, { origin: config.corsOrigin.split(',').map((s) => s.trim()) });
