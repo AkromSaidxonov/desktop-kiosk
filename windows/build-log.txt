@@ -1,14 +1,13 @@
-TIM Kiosk build 0.2.0 - 16.12.2026 10:42:30,80 
+TIM Kiosk build 0.2.0 - 16.12.2026 10:58:29,44 
 --- dotnet --list-sdks 
 8.0.428 [C:\Program Files\dotnet\sdk]
 --- [1/3] dotnet build 
   Определение проектов для восстановления...
-  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\Kiosk.Core.csproj (за 58 мс).
-  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\Kiosk.Shell.csproj (за 58 мс).
-  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Updater\Kiosk.Updater.csproj (за 58 мс).
-  Восстановлен D:\tim-project\desktop-kiosk\windows\tests\Kiosk.SelfTest\Kiosk.SelfTest.csproj (за 58 мс).
-  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\Kiosk.Setup.csproj (за 58 мс).
-  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\Kiosk.Agent.csproj (за 1,69 с).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\Kiosk.Core.csproj (за 46 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\Kiosk.Setup.csproj (за 46 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Shell\Kiosk.Shell.csproj (за 46 мс).
+  Восстановлен D:\tim-project\desktop-kiosk\windows\src\Kiosk.Agent\Kiosk.Agent.csproj (за 148 мс).
+  Проектов обновлено для восстановления: 2 из 6.
   Kiosk.Core -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Core\bin\Release\net8.0\Kiosk.Core.dll
   Kiosk.Updater -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Updater\bin\Release\net8.0-windows\win-x64\Kiosk.Updater.dll
   Kiosk.Setup -> D:\tim-project\desktop-kiosk\windows\src\Kiosk.Setup\bin\Release\net8.0-windows\win-x64\Kiosk.Setup.dll
@@ -20,7 +19,7 @@ TIM Kiosk build 0.2.0 - 16.12.2026 10:42:30,80
     Предупреждений: 0
     Ошибок: 0
 
-Прошло времени 00:00:05.05
+Прошло времени 00:00:02.94
 --- [2/3] Kiosk.SelfTest 
 ok   PIN: to'g'ri kod qabul qilinadi
 ok   PIN: noto'g'ri kod rad etiladi

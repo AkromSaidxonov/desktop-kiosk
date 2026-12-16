@@ -40,9 +40,11 @@ internal static class Sessions
         if (!Native.WTSQuerySessionInformationW(IntPtr.Zero, sessionId, Native.WtsSessionInfoEx, out var buffer, out var bytes)) return false;
         try
         {
-            // WTSINFOEXW: Level (4 bayt), keyin WTSINFOEX_LEVEL1_W { SessionId, SessionState, SessionFlags, ... }
-            if (bytes < 16) return false;
-            return Marshal.ReadInt32(buffer, 12) == Native.WtsSessionStateLock;
+            // WTSINFOEXW: Level (4 bayt) + 4 bayt tekislash (ichida 8 baytli maydonlar bor), keyin
+            // WTSINFOEX_LEVEL1_W { SessionId (8), SessionState (12), SessionFlags (16), ... }.
+            // 12-o'rindagi SessionState emas, 16-o'rindagi SessionFlags kerak: 0 = bloklangan, 1 = ochiq.
+            if (bytes < 20) return false;
+            return Marshal.ReadInt32(buffer, 16) == Native.WtsSessionStateLock;
         }
         finally
         {
